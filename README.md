@@ -171,4 +171,4 @@ make test-demo
 
 ## License
 
-[TOPHAWKS Community License](LICENSE) - use restricted to members of the [TOPHAWKS](https://www.rhawk.pro/comunidade) community.
+No license file yet — add one before treating this as open for reuse.

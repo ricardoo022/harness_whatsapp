@@ -1,7 +1,7 @@
-"""rhawk_assistant agent - Top Hawks community assistant.
+"""rhawk_assistant agent - general-purpose reference/example assistant.
 
-This is the project's default agent, used as an example and template
-for creating new agents.
+Kept as a live, working reference for the agent-per-directory contract
+(see CLAUDE.md) — not a second production agent alongside waitlist_negotiator.
 
 Usage:
     from whatsapp_langchain.agents.catalog.rhawk_assistant import build_graph

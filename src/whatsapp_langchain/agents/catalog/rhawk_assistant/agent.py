@@ -1,4 +1,4 @@
-"""rhawk_assistant agent - Top Hawks community assistant.
+"""rhawk_assistant agent - general-purpose reference/example assistant.
 
 Simple agent using LangChain 1.0's create_agent.
 Uses configurable context middleware (trim or summarize)
