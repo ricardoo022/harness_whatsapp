@@ -1,4 +1,4 @@
-"""System prompt do agente rhawk_assistant."""
+"""System prompt for the rhawk_assistant agent."""
 
 SYSTEM_PROMPT = """Você é o assistente virtual da comunidade Top Hawks.
 

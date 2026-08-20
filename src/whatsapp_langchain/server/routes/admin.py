@@ -1,9 +1,9 @@
-"""Rotas administrativas para o painel de controle.
+"""Administrative routes for the control panel.
 
-Endpoints para visualizar conversas, métricas e agentes disponíveis.
-Usado pelo frontend (Next.js Admin Panel).
+Endpoints to view conversations, metrics, and available agents.
+Used by the frontend (Next.js Admin Panel).
 
-Uso:
+Usage:
     curl http://localhost:8000/api/agents
     curl http://localhost:8000/api/chats?limit=20
     curl http://localhost:8000/api/chats/+5511999999999
@@ -23,10 +23,10 @@ router = APIRouter(prefix="/api", tags=["admin"])
 
 @router.get("/agents")
 async def get_agents() -> dict[str, list[str]]:
-    """Lista agentes disponíveis no catálogo.
+    """Lists agents available in the catalog.
 
     Returns:
-        Lista de agent_ids registrados.
+        List of registered agent_ids.
     """
     return {"agents": list_agents()}
 
@@ -36,14 +36,14 @@ async def get_chats(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> dict:
-    """Lista conversas ativas, ordenadas por última mensagem.
+    """Lists active conversations, ordered by last message.
 
     Args:
-        limit: Máximo de resultados (1-100). Default: 20.
-        offset: Offset para paginação. Default: 0.
+        limit: Maximum number of results (1-100). Default: 20.
+        offset: Pagination offset. Default: 0.
 
     Returns:
-        Lista de conversas com paginação.
+        Paginated list of conversations.
     """
     pool = await get_pool()
 
@@ -60,7 +60,7 @@ async def get_chats(
         )
         rows = await cursor.fetchall()
 
-        # Total para paginação
+        # Total for pagination
         count_cursor = await conn.execute("SELECT COUNT(*) FROM conversations")
         count_row = await count_cursor.fetchone()
         total = count_row[0] if count_row else 0
@@ -87,15 +87,15 @@ async def get_chat_messages(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> dict:
-    """Lista mensagens de uma conversa específica.
+    """Lists messages for a specific conversation.
 
     Args:
-        phone_number: Número de telefone do remetente.
-        limit: Máximo de resultados (1-200). Default: 50.
-        offset: Offset para paginação. Default: 0.
+        phone_number: Sender's phone number.
+        limit: Maximum number of results (1-200). Default: 50.
+        offset: Pagination offset. Default: 0.
 
     Returns:
-        Lista de mensagens da conversa.
+        List of messages in the conversation.
     """
     pool = await get_pool()
 
@@ -138,15 +138,15 @@ async def get_chat_messages(
 
 @router.get("/metrics")
 async def get_metrics() -> dict:
-    """Métricas operacionais da fila de mensagens.
+    """Operational metrics for the message queue.
 
     Returns:
-        Métricas: total hoje, falhas, tempo médio de processamento, fila atual.
+        Metrics: total today, failures, average processing time, current queue.
     """
     pool = await get_pool()
 
     async with pool.connection() as conn:
-        # Total de mensagens hoje
+        # Total messages today
         cursor = await conn.execute(
             """
             SELECT COUNT(*) FROM message_queue
@@ -156,7 +156,7 @@ async def get_metrics() -> dict:
         row = await cursor.fetchone()
         total_today = row[0] if row else 0
 
-        # Falhas hoje
+        # Failures today
         cursor = await conn.execute(
             """
             SELECT COUNT(*) FROM message_queue
@@ -166,7 +166,7 @@ async def get_metrics() -> dict:
         row = await cursor.fetchone()
         failures_today = row[0] if row else 0
 
-        # Tempo médio de processamento (em segundos)
+        # Average processing time (in seconds)
         cursor = await conn.execute(
             """
             SELECT AVG(EXTRACT(EPOCH FROM (processed_at - created_at)))
@@ -178,7 +178,7 @@ async def get_metrics() -> dict:
         row = await cursor.fetchone()
         avg_processing_time = round(row[0], 2) if row and row[0] else None
 
-        # Mensagens na fila agora
+        # Messages currently in the queue
         cursor = await conn.execute(
             "SELECT COUNT(*) FROM message_queue WHERE status = 'queued'"
         )

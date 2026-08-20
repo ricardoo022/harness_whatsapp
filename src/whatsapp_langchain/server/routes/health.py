@@ -1,8 +1,8 @@
-"""Rota de health check.
+"""Health check route.
 
-Verifica se o servidor e o banco de dados estão operacionais.
+Checks whether the server and the database are operational.
 
-Uso:
+Usage:
     curl http://localhost:8000/health
     # {"status":"ok","database":"connected","version":"0.1.0"}
 """
@@ -18,14 +18,14 @@ router = APIRouter(tags=["health"])
 
 @router.get("/health")
 async def health() -> JSONResponse:
-    """Verifica saúde do serviço.
+    """Checks the service's health.
 
-    Testa conectividade com o banco de dados via SELECT 1.
+    Tests database connectivity via SELECT 1.
 
     Returns:
-        {"status":"ok","database":"connected","version":"..."} com HTTP 200,
-        ou {"status":"degraded","database":"disconnected","version":"..."}
-        com HTTP 503.
+        {"status":"ok","database":"connected","version":"..."} with HTTP 200,
+        or {"status":"degraded","database":"disconnected","version":"..."}
+        with HTTP 503.
     """
     is_healthy = await check_db_health()
 

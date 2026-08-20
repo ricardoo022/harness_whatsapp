@@ -1,12 +1,12 @@
-"""Processador de mensagens — orquestra agente e fila.
+"""Message processor — orchestrates the agent and the queue.
 
-Responsável por:
-1. Construir a HumanMessage (com mídia se houver)
-2. Carregar o agente via loader (com checkpointer PostgreSQL)
-3. Executar o agente
-4. Salvar a resposta no banco (mark_done ou mark_failed)
+Responsible for:
+1. Building the HumanMessage (with media, if any)
+2. Loading the agent via the loader (with the PostgreSQL checkpointer)
+3. Running the agent
+4. Saving the response to the database (mark_done or mark_failed)
 
-Uso:
+Usage:
     from whatsapp_langchain.worker.processor import process_message
 
     await process_message(message, pool, checkpointer=checkpointer, store=store)
@@ -40,16 +40,16 @@ async def process_message(
     checkpointer: BaseCheckpointSaver,
     store: BaseStore | None = None,
 ) -> None:
-    """Processa uma mensagem da fila com o agente apropriado.
+    """Processes a queue message with the appropriate agent.
 
-    Faz download de mídia se presente, carrega o grafo do agente com
-    checkpointer PostgreSQL, executa e salva a resposta.
+    Downloads media if present, loads the agent's graph with the
+    PostgreSQL checkpointer, runs it, and saves the response.
 
     Args:
-        message: Mensagem a processar (já reservada via claim).
-        pool: Pool de conexões do psycopg.
-        checkpointer: Checkpointer LangGraph já inicializado no boot.
-        store: Store LangGraph compartilhado (None se memória desabilitada).
+        message: Message to process (already reserved via claim).
+        pool: psycopg connection pool.
+        checkpointer: LangGraph checkpointer already initialized at boot.
+        store: Shared LangGraph store (None if memory is disabled).
     """
     logger.info(
         "processing_message",
@@ -60,14 +60,14 @@ async def process_message(
     )
 
     try:
-        # 1. Pré-processar entrada (mídia -> texto) antes do agente
+        # 1. Preprocess input (media -> text) before the agent
         pre = await preprocess_incoming_message(
             body=message.incoming_message,
             media_url=message.media_url,
             media_type=message.media_type,
         )
 
-        # Se mídia está desabilitada ou falhou, não chama o agente
+        # If media is disabled or failed, don't call the agent
         if not pre.should_invoke_agent:
             auto_response = pre.auto_response or AUTO_RESPONSE_MEDIA_FAILURE
             await mark_done(
@@ -96,7 +96,7 @@ async def process_message(
         normalized_text = pre.normalized_text or message.incoming_message
         human_message = HumanMessage(content=normalized_text)
 
-        # 2. Carregar agente com checkpointer + store (se memória habilitada)
+        # 2. Load agent with checkpointer + store (if memory is enabled)
         invoke_config = {
             "configurable": {
                 "thread_id": message.thread_id,
@@ -114,10 +114,10 @@ async def process_message(
             config=invoke_config,
         )
 
-        # 4. Extrair resposta
+        # 4. Extract the response
         response_text = result["messages"][-1].content
 
-        # 5. Salvar resultado
+        # 5. Save the result
         await mark_done(
             pool,
             message.id,

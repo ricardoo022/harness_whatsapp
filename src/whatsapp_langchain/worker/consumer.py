@@ -1,9 +1,9 @@
-"""Consumidor de mensagens da fila.
+"""Queue message consumer.
 
-Encapsula a lógica de polling da fila PostgreSQL.
-O Worker chama claim_next_message() em loop para buscar mensagens.
+Encapsulates the PostgreSQL queue polling logic.
+The Worker calls claim_next_message() in a loop to fetch messages.
 
-Uso:
+Usage:
     from whatsapp_langchain.worker.consumer import claim_next_message
 
     message = await claim_next_message(pool, lease_seconds=60)
@@ -24,17 +24,17 @@ async def claim_next_message(
     pool: AsyncConnectionPool,
     lease_seconds: int = 60,
 ) -> MessageQueue | None:
-    """Busca a próxima mensagem pronta na fila.
+    """Fetches the next ready message from the queue.
 
-    Wrapper sobre shared/queue.claim_next() com logging contextual
-    para o Worker.
+    Wrapper around shared/queue.claim_next() with contextual logging
+    for the Worker.
 
     Args:
-        pool: Pool de conexões do psycopg.
-        lease_seconds: Segundos de lock para processamento.
+        pool: psycopg connection pool.
+        lease_seconds: Seconds to lock for processing.
 
     Returns:
-        MessageQueue se houver mensagem, None se a fila está vazia.
+        MessageQueue if a message is available, None if the queue is empty.
     """
     message = await claim_next(pool, lease_seconds=lease_seconds)
 

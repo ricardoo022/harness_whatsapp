@@ -1,8 +1,13 @@
-"""Ferramentas de memória semântica para agentes.
+"""Semantic memory tools for agents.
 
-Disponibiliza:
-- save_memory: persiste informações importantes sobre o usuário.
-- read_memory: recupera memórias relevantes por busca semântica.
+Provides:
+- save_memory: persists important information about the user.
+- read_memory: retrieves relevant memories via semantic search.
+
+Note: the strings the tools return below are kept in Portuguese on
+purpose — they get relayed back into the agent's message history, and
+every agent in this catalog speaks Portuguese to the WhatsApp end user
+(see each agent's SYSTEM_PROMPT).
 """
 
 from typing import Annotated, Any
@@ -20,7 +25,7 @@ logger = structlog.get_logger()
 
 
 def _extract_configurable(runtime: Any) -> dict:
-    """Extrai `configurable` do contexto de execução da tool."""
+    """Extracts `configurable` from the tool's execution context."""
     if runtime is not None:
         config = getattr(runtime, "config", None)
         if isinstance(config, dict):
@@ -38,7 +43,7 @@ def _extract_configurable(runtime: Any) -> dict:
 
 
 def _extract_namespace(runtime: Any) -> tuple[tuple[str, str] | None, str | None]:
-    """Resolve namespace de memória a partir do user_id."""
+    """Resolves the memory namespace from user_id."""
     configurable = _extract_configurable(runtime)
     user_id = configurable.get("user_id")
     if not user_id:
@@ -53,7 +58,7 @@ async def save_memory(
     runtime: Annotated[Any, InjectedToolArg()] = None,
     store: Annotated[BaseStore | None, InjectedStore()] = None,
 ) -> str:
-    """Salva informação importante sobre o usuário para lembrar depois."""
+    """Saves important information about the user to remember later."""
     if store is None:
         return "Memória semântica não está disponível nesta sessão."
 
@@ -76,7 +81,7 @@ async def read_memory(
     runtime: Annotated[Any, InjectedToolArg()] = None,
     store: Annotated[BaseStore | None, InjectedStore()] = None,
 ) -> str:
-    """Busca memórias relevantes para a consulta atual."""
+    """Searches for memories relevant to the current query."""
     if store is None:
         return "Memória semântica não está disponível nesta sessão."
 

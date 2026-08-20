@@ -1,22 +1,22 @@
-# API FastAPI — servidor HTTP para webhooks e administração.
+# FastAPI API — HTTP server for webhooks and administration.
 FROM python:3.12-slim
 
 WORKDIR /app
 
-# curl necessário para o healthcheck do Docker Compose
+# curl needed for the Docker Compose healthcheck
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 
-# Instala uv para gerenciar dependências
+# Installs uv to manage dependencies
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
-# Copia apenas arquivos de dependência primeiro (cache de layers)
+# Copies only dependency files first (layer caching)
 COPY pyproject.toml uv.lock ./
 
-# Copia código fonte e migrações
+# Copies source code and migrations
 COPY src/ src/
 COPY db/ db/
 
-# Instala dependências travadas no uv.lock e depois o pacote local sem re-resolver transitivos
+# Installs dependencies locked in uv.lock, then the local package without re-resolving transitives
 RUN uv export --frozen --no-dev --no-emit-project -o requirements.txt \
     && uv pip install --system -r requirements.txt \
     && uv pip install --system --no-deps .

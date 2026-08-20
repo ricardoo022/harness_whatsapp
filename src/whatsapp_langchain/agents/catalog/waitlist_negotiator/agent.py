@@ -1,22 +1,22 @@
-"""Agente waitlist_negotiator - negocia um novo horário após um cancelamento.
+"""waitlist_negotiator agent - negotiates a new time after a cancellation.
 
-Agente usando create_agent do LangChain 1.0, com três tools que conversam
-com a agenda real do profissional via Cal.com (calcom_client.py). Usa o
-mesmo middleware de contexto configurável (trim ou summarize) e a mesma
-memória semântica cross-thread via LangGraph Store dos demais agentes do
-catálogo.
+Agent using LangChain 1.0's create_agent, with three tools that talk to
+the professional's real Cal.com calendar (calcom_client.py). Uses the same
+configurable context middleware (trim or summarize) and the same
+cross-thread semantic memory via LangGraph Store as the other agents in
+the catalog.
 
-Este arquivo contém a factory `build_graph()`. Para langgraph dev,
-veja graph.py que exporta a variável `graph`.
+This file contains the `build_graph()` factory. For langgraph dev,
+see graph.py, which exports the `graph` variable.
 
-Configuração via .env:
-    OPENROUTER_API_KEY=sk-or-...       # API key do OpenRouter
-    OPENROUTER_MODEL=anthropic/...     # Modelo principal
+Configuration via .env:
+    OPENROUTER_API_KEY=sk-or-...       # OpenRouter API key
+    OPENROUTER_MODEL=anthropic/...     # Main model
     CONTEXT_STRATEGY=trim              # trim | summarize | none
-    CALCOM_API_KEY=cal_live_...        # API key do Cal.com
-    CALCOM_EVENT_TYPE_ID=123           # Event type do serviço negociado
-    CALCOM_TIMEZONE=Europe/Lisbon      # Timezone do profissional
-    MEMORY_ENABLED=true                # Habilita memória semântica
+    CALCOM_API_KEY=cal_live_...        # Cal.com API key
+    CALCOM_EVENT_TYPE_ID=123           # Event type of the negotiated service
+    CALCOM_TIMEZONE=Europe/Lisbon      # Professional's timezone
+    MEMORY_ENABLED=true                # Enables semantic memory
 """
 
 from datetime import datetime
@@ -37,10 +37,10 @@ from .prompts import SYSTEM_PROMPT
 
 @tool
 def get_current_booking(email: str) -> str:
-    """Busca a marcação atual do cliente pelo e-mail.
+    """Looks up the client's current booking by email.
 
-    Use esta tool assim que souber o e-mail do cliente, para confirmar
-    qual serviço e horário ele tem marcado antes de negociar um novo.
+    Use this tool as soon as you know the client's email, to confirm
+    which service and time they have booked before negotiating a new one.
     """
     booking = calcom_client.find_current_booking(email)
     if booking is None:
@@ -55,11 +55,11 @@ def get_current_booking(email: str) -> str:
 
 @tool
 def check_availability(date: str | None = None) -> str:
-    """Consulta horários livres na agenda real do profissional.
+    """Checks free slots on the professional's real calendar.
 
     Args:
-        date: Data no formato YYYY-MM-DD para checar um dia específico.
-            Se omitido, consulta os próximos 7 dias.
+        date: Date in YYYY-MM-DD format to check a specific day.
+            If omitted, checks the next 7 days.
     """
     slots_by_day = calcom_client.get_available_slots(date)
     if not slots_by_day:
@@ -76,16 +76,16 @@ def check_availability(date: str | None = None) -> str:
 
 @tool
 def book(date: str, time: str, email: str) -> str:
-    """Cancela a marcação atual do cliente e reserva o novo horário.
+    """Cancels the client's current booking and reserves the new time.
 
-    Só chame esta tool depois que o cliente confirmar explicitamente uma
-    data e horário específicos para o novo agendamento.
+    Only call this tool after the client has explicitly confirmed a
+    specific date and time for the new appointment.
 
     Args:
-        date: Data no formato YYYY-MM-DD para o novo horário.
-        time: Horário no formato HH:MM para o novo horário.
-        email: E-mail do cliente, usado para localizar a marcação atual
-            (que será cancelada) e reaproveitar o nome do cliente.
+        date: Date in YYYY-MM-DD format for the new time.
+        time: Time in HH:MM format for the new time.
+        email: Client's email, used to locate the current booking
+            (which will be cancelled) and reuse the client's name.
     """
     booking = calcom_client.find_current_booking(email)
     if booking is None:
@@ -113,20 +113,21 @@ def build_graph(
     checkpointer: BaseCheckpointSaver | None = None,
     store: BaseStore | None = None,
 ):
-    """Constrói o agente waitlist_negotiator.
+    """Builds the waitlist_negotiator agent.
 
-    Se store for fornecido, habilita memória semântica (ex: lembrar o
-    e-mail do cliente entre conversas) além das três tools de Cal.com.
+    If store is provided, enables semantic memory (e.g. remembering the
+    client's email across conversations) in addition to the three Cal.com
+    tools.
 
     Args:
-        checkpointer: Checkpointer para persistência de estado.
-                      None em dev (in-memory), PostgresSaver em prod.
-        store: Store para memória semântica cross-thread.
-               None desabilita memória, InMemoryStore em dev,
-               AsyncPostgresStore em prod.
+        checkpointer: Checkpointer for state persistence.
+                      None in dev (in-memory), PostgresSaver in prod.
+        store: Store for cross-thread semantic memory.
+               None disables memory, InMemoryStore in dev,
+               AsyncPostgresStore in prod.
 
     Returns:
-        CompiledStateGraph: Agente compilado pronto para uso.
+        CompiledStateGraph: Compiled agent, ready to use.
     """
     model = create_chat_model()
     middleware = get_context_middleware()

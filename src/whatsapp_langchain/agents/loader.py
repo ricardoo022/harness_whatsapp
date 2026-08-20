@@ -1,12 +1,12 @@
-"""Carregador dinâmico de agentes.
+"""Dynamic agent loader.
 
-Importa agentes do catálogo em tempo de execução, permitindo que a API
-e o Worker carreguem qualquer agente registrado pelo nome.
+Imports agents from the catalog at runtime, allowing the API and the
+Worker to load any agent registered by name.
 
-Cada agente deve ter um arquivo agent.py com a função build_graph()
-no diretório agents/catalog/{agent_id}/.
+Each agent must have an agent.py file with a build_graph() function
+in the agents/catalog/{agent_id}/ directory.
 
-Uso:
+Usage:
     from whatsapp_langchain.agents.loader import load_graph, list_agents
 
     graph = load_graph("waitlist_negotiator", checkpointer=saver)
@@ -22,18 +22,18 @@ from langgraph.store.base import BaseStore
 
 logger = structlog.get_logger()
 
-# Diretório do catálogo de agentes
+# Agent catalog directory
 CATALOG_DIR = Path(__file__).parent / "catalog"
 
 
 class AgentNotFoundError(Exception):
-    """Erro quando um agent_id não existe no catálogo.
+    """Error raised when an agent_id doesn't exist in the catalog.
 
-    Exemplo:
+    Example:
         try:
-            graph = load_graph("agente_inexistente")
+            graph = load_graph("nonexistent_agent")
         except AgentNotFoundError as e:
-            print(e.agent_id)  # "agente_inexistente"
+            print(e.agent_id)  # "nonexistent_agent"
     """
 
     def __init__(self, agent_id: str):
@@ -46,22 +46,22 @@ def load_graph(
     checkpointer: BaseCheckpointSaver | None = None,
     store: BaseStore | None = None,
 ):
-    """Carrega e compila o grafo de um agente pelo ID.
+    """Loads and compiles an agent's graph by ID.
 
-    Importa dinamicamente o módulo agent.py do catálogo e chama build_graph().
+    Dynamically imports the catalog's agent.py module and calls build_graph().
 
     Args:
-        agent_id: Identificador do agente (nome do diretório em catalog/).
-        checkpointer: Checkpointer para persistência de estado.
-                      None em dev, PostgresSaver em prod.
-        store: Store para memória semântica cross-thread.
-               None desabilita memória, AsyncPostgresStore em prod.
+        agent_id: Agent identifier (directory name under catalog/).
+        checkpointer: Checkpointer for state persistence.
+                      None in dev, PostgresSaver in prod.
+        store: Store for cross-thread semantic memory.
+               None disables memory, AsyncPostgresStore in prod.
 
     Returns:
-        CompiledStateGraph pronto para invoke().
+        CompiledStateGraph ready for invoke().
 
     Raises:
-        AgentNotFoundError: Se o agent_id não existe no catálogo.
+        AgentNotFoundError: If agent_id doesn't exist in the catalog.
     """
     agent_dir = CATALOG_DIR / agent_id
     if not agent_dir.is_dir():
@@ -82,13 +82,13 @@ def load_graph(
 
 
 def list_agents() -> list[str]:
-    """Lista todos os agentes disponíveis no catálogo.
+    """Lists all agents available in the catalog.
 
-    Escaneia diretórios em catalog/ que possuam um arquivo agent.py
-    com a função build_graph().
+    Scans directories under catalog/ that have an agent.py file
+    with a build_graph() function.
 
     Returns:
-        Lista de agent_ids disponíveis.
+        List of available agent_ids.
     """
     agents = []
 

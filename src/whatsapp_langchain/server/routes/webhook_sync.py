@@ -1,14 +1,14 @@
-"""Webhook síncrono — endpoint educacional para testes rápidos.
+"""Synchronous webhook — educational endpoint for quick tests.
 
-Diferente do webhook Twilio (assíncrono via fila), este endpoint processa
-a mensagem inline e retorna a resposta diretamente. Útil para:
-- Testes rápidos sem Worker rodando
-- Entender o fluxo sem a complexidade da fila
-- Demonstrações e debugging
+Unlike the Twilio webhook (asynchronous via queue), this endpoint processes
+the message inline and returns the response directly. Useful for:
+- Quick tests without a Worker running
+- Understanding the flow without the queue's complexity
+- Demos and debugging
 
-NÃO usar em produção — não tem debounce, fila, retry ou rate limit.
+Do NOT use in production — it has no debounce, queue, retry, or rate limit.
 
-Uso:
+Usage:
     curl -X POST "http://localhost:8000/webhook/sync?agent=waitlist_negotiator" \
          -H "Content-Type: application/json" \
          -d '{"phone": "+5511999999999", "message": "Olá!"}'
@@ -28,35 +28,35 @@ router = APIRouter(tags=["webhook"])
 
 
 class SyncRequest(BaseModel):
-    """Payload do webhook síncrono."""
+    """Synchronous webhook payload."""
 
-    phone: str = Field(description="Número do remetente (E.164)")
-    message: str = Field(description="Texto da mensagem")
+    phone: str = Field(description="Sender's phone number (E.164)")
+    message: str = Field(description="Message text")
 
 
 class SyncResponse(BaseModel):
-    """Resposta do webhook síncrono."""
+    """Synchronous webhook response."""
 
-    response: str = Field(description="Resposta do agente")
+    response: str = Field(description="Agent's response")
     agent_id: str
 
 
 @router.post("/webhook/sync", response_model=SyncResponse)
 async def webhook_sync(
     payload: SyncRequest,
-    agent: str = Query(description="ID do agente"),
+    agent: str = Query(description="Agent ID"),
 ) -> SyncResponse:
-    """Processa mensagem de forma síncrona (sem fila).
+    """Processes a message synchronously (no queue).
 
-    Carrega o agente, executa com a mensagem, e retorna a resposta
-    diretamente. Sem checkpointer — cada chamada é independente.
+    Loads the agent, runs it with the message, and returns the response
+    directly. No checkpointer — each call is independent.
 
     Args:
-        payload: Mensagem a processar.
-        agent: ID do agente (query param).
+        payload: Message to process.
+        agent: Agent ID (query param).
 
     Returns:
-        Resposta do agente.
+        Agent's response.
     """
     logger.info(
         "webhook_sync_received",
@@ -64,15 +64,15 @@ async def webhook_sync(
         agent_id=agent,
     )
 
-    # Store só é criado se memória está habilitada
-    # InMemoryStore em dev: sem persistência entre requests,
-    # mas funcional para testar o fluxo de save/recall dentro de uma chamada
+    # Store is only created if memory is enabled
+    # InMemoryStore in dev: no persistence across requests,
+    # but functional to test the save/recall flow within a single call
     store = InMemoryStore() if settings.memory_enabled else None
 
-    # Carrega agente sem checkpointer (sem persistência)
+    # Load agent without a checkpointer (no persistence)
     graph = load_graph(agent, store=store)
 
-    # Executa o agente
+    # Run the agent
     thread_id = f"{payload.phone}:{agent}"
     result = await graph.ainvoke(
         {"messages": [{"role": "user", "content": payload.message}]},
@@ -84,7 +84,7 @@ async def webhook_sync(
         },
     )
 
-    # Extrai a resposta da última mensagem
+    # Extract the response from the last message
     response_text = result["messages"][-1].content
 
     logger.info(

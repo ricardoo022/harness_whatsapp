@@ -1,17 +1,17 @@
-# Primeiros Passos
+# Getting Started
 
-Este guia tem duas trilhas:
-- **Trilha A (agentes):** LangGraph Studio para desenvolver comportamento
-- **Trilha B (sistema):** API + Worker + DB para aprender arquitetura operacional
+This guide has two tracks:
+- **Track A (agents):** LangGraph Studio to develop behavior
+- **Track B (system):** API + Worker + DB to learn the operational architecture
 
-## Pré-requisitos
+## Prerequisites
 
 - Python 3.11+
-- `uv` (gerenciador de pacotes)
+- `uv` (package manager)
 - Docker + Docker Compose
-- conta OpenRouter (API key)
+- an OpenRouter account (API key)
 
-## 1. Setup local
+## 1. Local setup
 
 ```bash
 git clone <repo-url>
@@ -20,63 +20,63 @@ make setup
 cp .env.example .env
 ```
 
-Edite `.env` e configure no mínimo:
+Edit `.env` and configure at least:
 
 ```bash
 OPENROUTER_API_KEY=sk-or-v1-...
 OPENROUTER_MIDIA_MODEL=google/gemini-2.5-flash-lite
 ```
 
-## 2. Trilha A: desenvolvimento de agente no Studio
+## 2. Track A: agent development in Studio
 
 ```bash
 make dev
-# abre o LangGraph Studio
+# opens LangGraph Studio
 ```
 
-O grafo padrão é `waitlist_negotiator`, registrado em `langgraph.json`.
+The default graph is `waitlist_negotiator`, registered in `langgraph.json`.
 
-Arquivos centrais do agente:
+Core agent files:
 - `src/whatsapp_langchain/agents/catalog/waitlist_negotiator/agent.py`
 - `src/whatsapp_langchain/agents/catalog/waitlist_negotiator/prompts.py`
 - `src/whatsapp_langchain/agents/catalog/waitlist_negotiator/graph.py`
 
-## 3. Trilha B: stack completo da Fase 2
+## 3. Track B: full Phase 2 stack
 
-### Subir serviços
+### Bring up services
 
 ```bash
 make up
 ```
 
-Isso sobe:
+This brings up:
 - `db` (PostgreSQL + pgvector)
 - `api` (FastAPI)
-- `worker` (consumidor da fila)
+- `worker` (queue consumer)
 
-### Reset completo do ambiente Docker
+### Full reset of the Docker environment
 
-Para reiniciar do zero (incluindo volume do PostgreSQL e dados):
+To restart from scratch (including the PostgreSQL volume and data):
 
 ```bash
 make reset
 ```
 
-### Validar saúde
+### Check health
 
 ```bash
 curl http://localhost:8000/health
 ```
 
-### Ver logs
+### View logs
 
 ```bash
 make logs
 ```
 
-## 4. Testes de fluxo
+## 4. Flow tests
 
-### 4.1 Endpoint síncrono (didático)
+### 4.1 Synchronous endpoint (didactic)
 
 ```bash
 curl -X POST "http://localhost:8000/webhook/sync?agent=waitlist_negotiator" \
@@ -84,9 +84,9 @@ curl -X POST "http://localhost:8000/webhook/sync?agent=waitlist_negotiator" \
   -d '{"phone":"+5511999999999","message":"Me explique debounce"}'
 ```
 
-Use para debugging rápido sem fila.
+Use this for quick debugging without the queue.
 
-### 4.2 Webhook assíncrono (arquitetura real)
+### 4.2 Asynchronous webhook (real architecture)
 
 ```bash
 curl -X POST "http://localhost:8000/webhook/twilio?agent=waitlist_negotiator" \
@@ -97,7 +97,7 @@ curl -X POST "http://localhost:8000/webhook/twilio?agent=waitlist_negotiator" \
   -d "NumMedia=0"
 ```
 
-Depois consulte:
+Then check:
 
 ```bash
 curl http://localhost:8000/api/metrics
@@ -105,25 +105,25 @@ curl http://localhost:8000/api/chats
 curl http://localhost:8000/api/chats/+5511999999999
 ```
 
-### 4.2.1 Teste manual no Swagger (`/docs`)
+### 4.2.1 Manual test in Swagger (`/docs`)
 
-1. Abra `http://localhost:8000/docs`.
-2. Execute `GET /api/agents` e confirme `waitlist_negotiator`.
-3. Abra `POST /webhook/twilio` e clique em `Try it out`.
-4. Preencha:
+1. Open `http://localhost:8000/docs`.
+2. Run `GET /api/agents` and confirm `waitlist_negotiator`.
+3. Open `POST /webhook/twilio` and click `Try it out`.
+4. Fill in:
    - `agent` (query): `waitlist_negotiator`
    - `MessageSid`: `SMDOCS001`
    - `From`: `whatsapp:+5511999999999`
    - `To`: `whatsapp:+14155238886`
    - `Body`: `Mensagem de teste via Swagger`
    - `NumMedia`: `0`
-5. Execute e verifique:
-   - resposta `200` com TwiML vazio
-   - dados em `GET /api/chats/+5511999999999`
+5. Execute and check:
+   - `200` response with empty TwiML
+   - data in `GET /api/chats/+5511999999999`
 
-### 4.3 Teste de memória semântica (save + recall via tools)
+### 4.3 Semantic memory test (save + recall via tools)
 
-1. Envie uma mensagem pedindo para salvar um fato:
+1. Send a message asking to save a fact:
 
 ```bash
 curl -X POST "http://localhost:8000/webhook/twilio?agent=waitlist_negotiator" \
@@ -134,7 +134,7 @@ curl -X POST "http://localhost:8000/webhook/twilio?agent=waitlist_negotiator" \
   -d "NumMedia=0"
 ```
 
-2. Envie outra mensagem pedindo recall explícito:
+2. Send another message asking for explicit recall:
 
 ```bash
 curl -X POST "http://localhost:8000/webhook/twilio?agent=waitlist_negotiator" \
@@ -145,7 +145,7 @@ curl -X POST "http://localhost:8000/webhook/twilio?agent=waitlist_negotiator" \
   -d "NumMedia=0"
 ```
 
-3. Verifique evidências no banco:
+3. Verify evidence in the database:
 
 ```sql
 SELECT prefix, value->>'memory' AS memory, updated_at
@@ -160,9 +160,9 @@ ORDER BY id DESC
 LIMIT 5;
 ```
 
-## 5. Configurações importantes (.env)
+## 5. Important settings (.env)
 
-### Contexto
+### Context
 
 ```bash
 CONTEXT_STRATEGY=trim            # trim | summarize | none
@@ -172,24 +172,24 @@ SUMMARIZE_KEEP_MESSAGES=10
 SUMMARIZE_MODEL=x-ai/grok-4.1-fast
 ```
 
-### Memória semântica
+### Semantic memory
 
 ```bash
 MEMORY_ENABLED=true
-# Use o modelo de embedding que está ativo no seu .env
-# (deve bater com as dimensões abaixo)
-EMBEDDING_MODEL=<modelo-de-embedding-em-uso>
-EMBEDDING_DIMS=<dims-do-modelo>
+# Use the embedding model that's active in your .env
+# (must match the dimensions below)
+EMBEDDING_MODEL=<embedding-model-in-use>
+EMBEDDING_DIMS=<model-dims>
 MEMORY_SEARCH_LIMIT=5
 ```
 
-Para evitar divergência de documentação vs ambiente, confirme os valores ativos:
+To avoid docs vs. environment drift, confirm the active values:
 
 ```bash
 grep -E '^EMBEDDING_MODEL|^EMBEDDING_DIMS' .env
 ```
 
-### Operação da fila
+### Queue operation
 
 ```bash
 MESSAGE_BUFFER_SECONDS=2.0
@@ -199,14 +199,14 @@ MAX_ATTEMPTS=3
 RATE_LIMIT_PER_HOUR=30
 ```
 
-## 6. Qualidade e testes
+## 6. Quality and tests
 
 ```bash
 make test
 make check
 ```
 
-Comandos úteis:
+Useful commands:
 
 ```bash
 make test-x
@@ -216,45 +216,45 @@ make format
 make typecheck
 ```
 
-### Testes demonstrativos (com Docker)
+### Demo tests (with Docker)
 
-Esses testes validam features de demonstração (imagem, áudio e memória semântica)
-no fluxo real da stack Docker.
+These tests validate demo features (image, audio, and semantic memory)
+against the real Docker stack flow.
 
 ```bash
 make test-demo
-# ou:
+# or:
 make test-demo-up
 ```
 
 ## 7. Troubleshooting
 
-### `OPENROUTER_API_KEY` ausente
+### Missing `OPENROUTER_API_KEY`
 
 ```bash
 grep OPENROUTER_API_KEY .env
 ```
 
-### API sem conectar no banco
+### API can't connect to the database
 
-- confira `DATABASE_URL` no `.env`
-- se estiver em Docker, lembre que API/Worker usam host `db` via `docker-compose.yml`
+- check `DATABASE_URL` in `.env`
+- if running in Docker, remember the API/Worker use the `db` host via `docker-compose.yml`
 
-### Worker não processa mensagens
+### Worker isn't processing messages
 
-- verifique se o serviço `worker` está rodando (`make logs`)
-- confira se há mensagens `queued` e `process_after <= now()`
-- valide se o agente passado em `agent=` existe no catálogo
+- check whether the `worker` service is running (`make logs`)
+- check for `queued` messages with `process_after <= now()`
+- verify the agent passed in `agent=` exists in the catalog
 
-### Mídia não transcreve/processa
+### Media isn't transcribed/processed
 
-- confirme `MEDIA_IMAGE_ENABLED` / `MEDIA_AUDIO_ENABLED`
-- confira se há chave OpenRouter válida
-- verifique logs de `worker.media`
+- confirm `MEDIA_IMAGE_ENABLED` / `MEDIA_AUDIO_ENABLED`
+- check for a valid OpenRouter key
+- check `worker.media` logs
 
-## Próximos passos
+## Next steps
 
-- [Arquitetura](ARCHITECTURE.md)
-- [Criando Agentes](ADDING_AGENTS.md)
-- [Banco de Dados](DATABASE.md)
+- [Architecture](ARCHITECTURE.md)
+- [Creating Agents](ADDING_AGENTS.md)
+- [Database](DATABASE.md)
 - [Deploy](DEPLOY.md)

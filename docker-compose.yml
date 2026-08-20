@@ -1,11 +1,11 @@
-# Docker Compose para desenvolvimento local.
-# Sobe PostgreSQL (com pgvector), API e Worker.
+# Docker Compose for local development.
+# Brings up PostgreSQL (with pgvector), API, and Worker.
 #
-# Uso:
-#   docker compose up -d         # Sobe tudo
-#   docker compose up -d db      # Só o banco
+# Usage:
+#   docker compose up -d         # Brings up everything
+#   docker compose up -d db      # Only the database
 #   docker compose logs -f       # Logs
-#   docker compose down          # Para tudo
+#   docker compose down          # Stops everything
 
 services:
   db:

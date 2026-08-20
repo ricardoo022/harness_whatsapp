@@ -1,10 +1,10 @@
-# Criando Agentes
+# Creating Agents
 
-Este guia define o contrato padrão para novos agentes neste template.
+This guide defines the standard contract for new agents in this template.
 
-## Contrato do Agente
+## Agent Contract
 
-Cada agente deve viver em:
+Each agent must live under:
 
 ```text
 src/whatsapp_langchain/agents/catalog/<agent_id>/
@@ -14,23 +14,23 @@ src/whatsapp_langchain/agents/catalog/<agent_id>/
 └── prompts.py
 ```
 
-### Regras
+### Rules
 
-- `agent.py` deve expor `build_graph(checkpointer=None, store=None)`
-- `graph.py` deve exportar variável `graph` para `langgraph dev`
-- `prompts.py` deve conter `SYSTEM_PROMPT`
-- não importar módulos de `server/` ou `worker/` dentro do agente
+- `agent.py` must expose `build_graph(checkpointer=None, store=None)`
+- `graph.py` must export a `graph` variable for `langgraph dev`
+- `prompts.py` must contain `SYSTEM_PROMPT`
+- don't import modules from `server/` or `worker/` inside the agent
 
-## Passo a passo
+## Step by step
 
-### 1. Criar estrutura
+### 1. Create the structure
 
 ```bash
 mkdir -p src/whatsapp_langchain/agents/catalog/meu_agente
 touch src/whatsapp_langchain/agents/catalog/meu_agente/__init__.py
 ```
 
-### 2. Criar prompt
+### 2. Create the prompt
 
 ```python
 # prompts.py
@@ -38,9 +38,9 @@ SYSTEM_PROMPT = """Você é um assistente especializado em onboarding.
 Responda em português brasileiro, de forma objetiva e útil."""
 ```
 
-### 3. Implementar `build_graph`
+### 3. Implement `build_graph`
 
-Use a factory central de LLM (`shared.llm.create_chat_model`) e middleware centralizado de contexto.
+Use the central LLM factory (`shared.llm.create_chat_model`) and the centralized context middleware.
 
 ```python
 # agent.py
@@ -73,7 +73,7 @@ def build_graph(
     )
 ```
 
-### 4. Exportar grafo para Studio
+### 4. Export the graph for Studio
 
 ```python
 # graph.py
@@ -85,7 +85,7 @@ store = InMemoryStore()
 graph = build_graph(store=store)
 ```
 
-### 5. Registrar no `langgraph.json`
+### 5. Register in `langgraph.json`
 
 ```json
 {
@@ -98,26 +98,26 @@ graph = build_graph(store=store)
 }
 ```
 
-## Contexto e memória
+## Context and memory
 
-### Contexto de conversa
+### Conversation context
 
-`get_context_middleware()` aplica estratégia configurada via `.env`:
+`get_context_middleware()` applies the strategy configured via `.env`:
 - `trim`
 - `summarize`
 - `none`
 
-### Memória cross-thread
+### Cross-thread memory
 
-Quando `store` é fornecido:
-- tool `save_memory` persiste fatos relevantes do usuário
-- tool `read_memory` recupera memórias relevantes por busca semântica
+When `store` is provided:
+- the `save_memory` tool persists relevant facts about the user
+- the `read_memory` tool retrieves relevant memories via semantic search
 
-Para funcionar corretamente, o runtime precisa receber:
-- `thread_id` (conversa)
-- `user_id` (identidade do usuário; neste projeto vem do telefone no payload do Twilio)
+To work correctly, the runtime needs to receive:
+- `thread_id` (conversation)
+- `user_id` (user identity; in this project it comes from the phone number in the Twilio payload)
 
-Exemplo de `config` em invoke:
+Example `config` on invoke:
 
 ```python
 config={
@@ -128,19 +128,19 @@ config={
 }
 ```
 
-## Boas práticas
+## Best practices
 
-- mantenha prompts e regras de domínio em `prompts.py`
-- use tools apenas para efeitos externos/estado durável
-- evite lógica de infraestrutura dentro do agente
-- prefira middleware para políticas transversais de contexto
-- para memória semântica, use tools explícitas (`save_memory`/`read_memory`)
-- teste no Studio primeiro, depois no fluxo assíncrono API/Worker
+- keep prompts and domain rules in `prompts.py`
+- use tools only for external effects/durable state
+- avoid infrastructure logic inside the agent
+- prefer middleware for cross-cutting context policies
+- for semantic memory, use explicit tools (`save_memory`/`read_memory`)
+- test in Studio first, then in the asynchronous API/Worker flow
 
-## Checklist de revisão
+## Review checklist
 
-- `build_graph` aceita `checkpointer` e `store`
-- agente carrega com `load_graph("meu_agente")`
-- contexto funciona com `CONTEXT_STRATEGY` escolhido
-- memória save/recall via tools funciona com `MEMORY_ENABLED=true`
-- testes mínimos cobrindo criação e execução básica do agente
+- `build_graph` accepts `checkpointer` and `store`
+- the agent loads with `load_graph("meu_agente")`
+- context works with the chosen `CONTEXT_STRATEGY`
+- memory save/recall via tools works with `MEMORY_ENABLED=true`
+- minimal tests cover the agent's creation and basic execution

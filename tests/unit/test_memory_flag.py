@@ -1,7 +1,7 @@
-"""Testes da flag MEMORY_ENABLED determinística.
+"""Tests for the deterministic MEMORY_ENABLED flag.
 
-Verifica que processor.py e webhook_sync.py respeitam
-settings.memory_enabled para decidir se criam store.
+Verifies that processor.py and webhook_sync.py respect
+settings.memory_enabled when deciding whether to create a store.
 """
 
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -11,30 +11,30 @@ from whatsapp_langchain.worker.media import MediaPreprocessResult
 
 
 class TestWebhookSyncMemoryFlag:
-    """Testes do flag memory_enabled no webhook_sync."""
+    """Tests for the memory_enabled flag in webhook_sync."""
 
     def test_store_created_when_memory_enabled(self):
-        """Com MEMORY_ENABLED=true, store deve ser InMemoryStore."""
+        """With MEMORY_ENABLED=true, store should be InMemoryStore."""
         with patch.object(settings, "memory_enabled", True):
             from langgraph.store.memory import InMemoryStore
 
-            # Simula a lógica do webhook_sync
+            # Simulates webhook_sync's logic
             store = InMemoryStore() if settings.memory_enabled else None
             assert store is not None
             assert isinstance(store, InMemoryStore)
 
     def test_store_none_when_memory_disabled(self):
-        """Com MEMORY_ENABLED=false, store deve ser None."""
+        """With MEMORY_ENABLED=false, store should be None."""
         with patch.object(settings, "memory_enabled", False):
             store = MagicMock() if settings.memory_enabled else None
             assert store is None
 
 
 class TestProcessorMemoryFlag:
-    """Testes do flag memory_enabled no processor."""
+    """Tests for the memory_enabled flag in the processor."""
 
     async def test_processor_skips_store_when_memory_disabled(self):
-        """Com MEMORY_ENABLED=false, processor deve carregar agente sem store."""
+        """With MEMORY_ENABLED=false, the processor loads the agent with no store."""
         with (
             patch.object(settings, "memory_enabled", False),
             patch(
@@ -83,10 +83,10 @@ class TestProcessorMemoryFlag:
 
             mock_preprocess.assert_awaited_once()
 
-            # Salva como done com metadados de pré-processamento
+            # Saved as done with preprocessing metadata
             assert mock_mark_done.await_count == 1
 
-            # load_graph deve ser chamado sem store
+            # load_graph should be called without a store
             mock_load.assert_called_once_with(
                 "waitlist_negotiator",
                 checkpointer=mock_checkpointer,

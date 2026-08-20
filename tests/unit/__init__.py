@@ -1,1 +1,1 @@
-"""Testes unitários — rápidos, sem dependências externas."""
+"""Unit tests — fast, no external dependencies."""

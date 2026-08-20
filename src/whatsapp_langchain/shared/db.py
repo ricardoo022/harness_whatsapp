@@ -1,15 +1,15 @@
-"""Pool de conexões PostgreSQL e utilitários de banco de dados.
+"""PostgreSQL connection pool and database utilities.
 
-Gerencia um pool singleton de conexões assíncronas usando psycopg.
-O pool é criado no startup da aplicação (lifespan) e fechado no shutdown.
+Manages a singleton pool of asynchronous connections using psycopg.
+The pool is created on application startup (lifespan) and closed on shutdown.
 
-Uso:
+Usage:
     from whatsapp_langchain.shared.db import get_pool, close_pool, run_migrations
 
-    # No lifespan da aplicação:
+    # In the application's lifespan:
     pool = await get_pool()
     await run_migrations(pool)
-    # ... app roda ...
+    # ... app runs ...
     await close_pool()
 """
 
@@ -29,25 +29,25 @@ from whatsapp_langchain.shared.config import settings
 
 logger = structlog.get_logger()
 
-# Singleton do pool de conexões
+# Connection pool singleton
 pool: AsyncConnectionPool | None = None
 
 
 def _resolve_migrations_dir() -> Path:
-    """Resolve o diretório de migrações para dev local e Docker.
+    """Resolves the migrations directory for local dev and Docker.
 
-    Em desenvolvimento com código-fonte, `__file__` aponta para:
-    `.../src/whatsapp_langchain/shared/db.py` e o caminho relativo funciona.
+    In development with source code, `__file__` points to:
+    `.../src/whatsapp_langchain/shared/db.py` and the relative path works.
 
-    Em Docker com pacote instalado no site-packages, as migrações ficam em
-    `/app/db/migrations`, então usamos cwd como fallback.
+    In Docker with the package installed in site-packages, migrations live
+    in `/app/db/migrations`, so we use cwd as a fallback.
     """
     candidates = [
-        # Dev local (código em src/)
+        # Local dev (code in src/)
         Path(__file__).resolve().parents[3] / "db" / "migrations",
-        # Docker/execução a partir do WORKDIR do projeto
+        # Docker/running from the project's WORKDIR
         Path.cwd() / "db" / "migrations",
-        # Fallback explícito para imagem padrão deste projeto
+        # Explicit fallback for this project's default image
         Path("/app/db/migrations"),
     ]
 
@@ -55,21 +55,21 @@ def _resolve_migrations_dir() -> Path:
         if candidate.is_dir():
             return candidate
 
-    # Mantém comportamento previsível mesmo se diretório estiver ausente
+    # Keeps behavior predictable even if the directory is missing
     return candidates[0]
 
 
-# Diretório de migrações
+# Migrations directory
 MIGRATIONS_DIR = _resolve_migrations_dir()
 
 
 async def get_pool() -> AsyncConnectionPool:
-    """Retorna o pool de conexões, criando se necessário.
+    """Returns the connection pool, creating it if needed.
 
-    O pool é singleton — chamadas subsequentes retornam a mesma instância.
+    The pool is a singleton — subsequent calls return the same instance.
 
     Returns:
-        Pool de conexões assíncronas do psycopg.
+        psycopg's asynchronous connection pool.
     """
     global pool
     if pool is None:
@@ -86,9 +86,9 @@ async def get_pool() -> AsyncConnectionPool:
 
 
 async def close_pool() -> None:
-    """Fecha o pool de conexões.
+    """Closes the connection pool.
 
-    Chamado no shutdown da aplicação para liberar recursos.
+    Called on application shutdown to release resources.
     """
     global pool
     if pool is not None:
@@ -98,18 +98,18 @@ async def close_pool() -> None:
 
 
 async def run_migrations(db_pool: AsyncConnectionPool) -> None:
-    """Aplica migrações SQL pendentes ao banco de dados.
+    """Applies pending SQL migrations to the database.
 
-    Lê arquivos de db/migrations/ e aplica os que ainda não foram
-    registrados na tabela _migrations.
+    Reads files from db/migrations/ and applies the ones not yet
+    recorded in the _migrations table.
 
     Args:
-        db_pool: Pool de conexões do psycopg.
+        db_pool: psycopg connection pool.
     """
     async with db_pool.connection() as conn:
         conn: AsyncConnection
 
-        # Garante que a tabela de controle existe
+        # Ensures the tracking table exists
         await conn.execute("""
             CREATE TABLE IF NOT EXISTS _migrations (
                 id          SERIAL PRIMARY KEY,
@@ -119,12 +119,12 @@ async def run_migrations(db_pool: AsyncConnectionPool) -> None:
         """)
         await conn.commit()
 
-        # Busca migrações já aplicadas
+        # Fetches already-applied migrations
         cursor = await conn.execute("SELECT name FROM _migrations ORDER BY name")
         rows = await cursor.fetchall()
         applied = {row[0] for row in rows}
 
-        # Lê e aplica migrações pendentes
+        # Reads and applies pending migrations
         sql_files = sorted(MIGRATIONS_DIR.glob("*.sql"))
 
         for sql_file in sql_files:
@@ -144,7 +144,7 @@ async def run_migrations(db_pool: AsyncConnectionPool) -> None:
 
 
 def resolve_store_index_config() -> PostgresIndexConfig:
-    """Monta configuração de embeddings para o AsyncPostgresStore."""
+    """Builds the embeddings configuration for the AsyncPostgresStore."""
     api_key = settings.openrouter_api_key
     secret_key = SecretStr(api_key.get_secret_value()) if api_key else None
     embeddings = OpenAIEmbeddings(
@@ -161,7 +161,7 @@ def resolve_store_index_config() -> PostgresIndexConfig:
 
 
 async def open_checkpointer() -> tuple[AsyncExitStack, AsyncPostgresSaver]:
-    """Abre checkpointer PostgreSQL com ciclo de vida explícito."""
+    """Opens the PostgreSQL checkpointer with an explicit lifecycle."""
     stack = AsyncExitStack()
     checkpointer = await stack.enter_async_context(
         AsyncPostgresSaver.from_conn_string(settings.database_url)
@@ -170,9 +170,9 @@ async def open_checkpointer() -> tuple[AsyncExitStack, AsyncPostgresSaver]:
 
 
 async def open_store() -> tuple[AsyncExitStack, AsyncPostgresStore] | tuple[None, None]:
-    """Abre store vetorial condicionalmente.
+    """Conditionally opens the vector store.
 
-    O store só é criado quando MEMORY_ENABLED=true.
+    The store is only created when MEMORY_ENABLED=true.
     """
     if not settings.memory_enabled:
         logger.info("store_skipped", reason="memory_disabled")
@@ -189,10 +189,10 @@ async def open_store() -> tuple[AsyncExitStack, AsyncPostgresStore] | tuple[None
 
 
 async def bootstrap_langgraph_schema() -> None:
-    """Inicializa tabelas do checkpointer/store do LangGraph no startup.
+    """Initializes LangGraph's checkpointer/store tables at startup.
 
-    Isso evita criação lazy de schema durante o processamento da primeira
-    mensagem e garante que o serviço só entra em estado ready após bootstrap.
+    This avoids lazy schema creation while processing the first message
+    and ensures the service only reaches a ready state after bootstrap.
     """
     logger.info(
         "langgraph_schema_bootstrap_starting",
@@ -215,12 +215,12 @@ async def bootstrap_langgraph_schema() -> None:
 
 
 async def check_db_health() -> bool:
-    """Verifica se o banco de dados está acessível.
+    """Checks whether the database is reachable.
 
-    Executa SELECT 1 para confirmar conectividade.
+    Runs SELECT 1 to confirm connectivity.
 
     Returns:
-        True se o banco respondeu, False caso contrário.
+        True if the database responded, False otherwise.
     """
     try:
         db_pool = await get_pool()

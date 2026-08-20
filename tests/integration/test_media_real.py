@@ -1,9 +1,9 @@
-"""Testes de integração real para pré-processamento de mídia.
+"""Real integration tests for media preprocessing.
 
-Valida que o OpenRouter consegue descrever uma imagem e transcrever
-um áudio de verdade — sem mocks na IA, apenas no download de mídia.
+Validates that OpenRouter can actually describe an image and transcribe
+an audio file — no mocks on the AI side, only on media download.
 
-Executar com: uv run pytest tests/integration/test_media_real.py -v
+Run with: uv run pytest tests/integration/test_media_real.py -v
 """
 
 import os
@@ -29,57 +29,57 @@ ASSETS_DIR = Path(__file__).parent.parent / "assets"
 
 @pytest.fixture
 def media_api_key():
-    """Lê OPENROUTER_API_KEY do env, pula se ausente."""
+    """Reads OPENROUTER_API_KEY from the env, skips if absent."""
     key = os.getenv("OPENROUTER_API_KEY")
     if not key:
-        pytest.skip("OPENROUTER_API_KEY não configurada")
+        pytest.skip("OPENROUTER_API_KEY not configured")
     return key
 
 
 @pytest.fixture
 def image_bytes():
-    """Lê tests/assets/sample.png como bytes."""
+    """Reads tests/assets/sample.png as bytes."""
     path = ASSETS_DIR / "sample.png"
     if not path.exists():
-        pytest.skip("tests/assets/sample.png não encontrado")
+        pytest.skip("tests/assets/sample.png not found")
     return path.read_bytes()
 
 
 @pytest.fixture
 def audio_bytes():
-    """Lê tests/assets/sample.ogg como bytes."""
+    """Reads tests/assets/sample.ogg as bytes."""
     path = ASSETS_DIR / "sample.ogg"
     if not path.exists():
-        pytest.skip("tests/assets/sample.ogg não encontrado")
+        pytest.skip("tests/assets/sample.ogg not found")
     return path.read_bytes()
 
 
-# --- Testes ---
+# --- Tests ---
 
 
 class TestMediaReal:
-    """Testes de integração com chamadas reais ao OpenRouter."""
+    """Integration tests with real calls to OpenRouter."""
 
     async def test_describe_image_returns_text(self, media_api_key, image_bytes):
-        """Envia imagem real ao OpenRouter e verifica descrição não-vazia."""
+        """Sends a real image to OpenRouter and checks for a non-empty description."""
         result = await _describe_image(image_bytes, "image/png")
 
-        print(f"\n--- Descrição da imagem ---\n{result}\n---")
+        print(f"\n--- Image description ---\n{result}\n---")
 
         assert isinstance(result, str)
-        assert len(result) >= 10, f"Descrição muito curta: '{result}'"
+        assert len(result) >= 10, f"Description too short: '{result}'"
 
     async def test_transcribe_audio_returns_text(self, media_api_key, audio_bytes):
-        """Envia áudio real ao OpenRouter e verifica transcrição não-vazia."""
+        """Sends real audio to OpenRouter and checks for a non-empty transcription."""
         result = await _transcribe_audio(audio_bytes, "audio/ogg")
 
-        print(f"\n--- Transcrição do áudio ---\n{result}\n---")
+        print(f"\n--- Audio transcription ---\n{result}\n---")
 
         assert isinstance(result, str)
-        assert len(result) >= 10, f"Transcrição muito curta: '{result}'"
+        assert len(result) >= 10, f"Transcription too short: '{result}'"
 
     async def test_preprocess_image_end_to_end(self, media_api_key, image_bytes):
-        """Fluxo completo de imagem: mocka só o download, IA é real."""
+        """Full image flow: only the download is mocked, the AI call is real."""
         with patch(
             "whatsapp_langchain.worker.media.download_media",
             new=AsyncMock(return_value=image_bytes),
@@ -90,14 +90,14 @@ class TestMediaReal:
                 media_type="image/png",
             )
 
-        print(f"\n--- Texto normalizado (imagem) ---\n{result.normalized_text}\n---")
+        print(f"\n--- Normalized text (image) ---\n{result.normalized_text}\n---")
 
         assert result.should_invoke_agent is True
         assert result.media_processing_status == "processed"
         assert "[Descrição de imagem]" in (result.normalized_text or "")
 
     async def test_preprocess_audio_end_to_end(self, media_api_key, audio_bytes):
-        """Fluxo completo de áudio: mocka só o download, IA é real."""
+        """Full audio flow: only the download is mocked, the AI call is real."""
         with patch(
             "whatsapp_langchain.worker.media.download_media",
             new=AsyncMock(return_value=audio_bytes),
@@ -108,7 +108,7 @@ class TestMediaReal:
                 media_type="audio/ogg",
             )
 
-        print(f"\n--- Texto normalizado (áudio) ---\n{result.normalized_text}\n---")
+        print(f"\n--- Normalized text (audio) ---\n{result.normalized_text}\n---")
 
         assert result.should_invoke_agent is True
         assert result.media_processing_status == "processed"

@@ -1,45 +1,45 @@
 # Deploy
 
-Este guia cobre o deploy da base da **Fase 2**:
-- API FastAPI
-- Worker assíncrono
-- PostgreSQL com pgvector
+This guide covers deploying the **Phase 2** foundation:
+- FastAPI API
+- asynchronous Worker
+- PostgreSQL with pgvector
 
-Objetivo: publicar a arquitetura de processamento assíncrono com persistência e memória.
+Goal: ship the asynchronous processing architecture with persistence and memory.
 
-## Escopo desta fase
+## Scope of this phase
 
-Incluído:
-- webhook Twilio assíncrono (`/webhook/twilio`)
-- fila em PostgreSQL
-- execução de agente no worker
-- contexto por checkpointer
-- memória semântica por store com tools (`save_memory` e `read_memory`)
-- rotas administrativas e health check
+Included:
+- asynchronous Twilio webhook (`/webhook/twilio`)
+- PostgreSQL queue
+- agent execution in the worker
+- context via checkpointer
+- semantic memory via a store with tools (`save_memory` and `read_memory`)
+- administrative routes and health check
 
-Ainda não incluído como fluxo completo de produção:
-- envio de resposta para WhatsApp via API Twilio
-- validação completa de assinatura Twilio
+Not yet included as a full production flow:
+- sending the response back to WhatsApp via the Twilio API
+- full Twilio signature validation
 
-## Topologia mínima de produção
+## Minimal production topology
 
-- `db`: PostgreSQL (com extensão `vector`)
-- `api`: processo HTTP (`uvicorn ...server.main:app`)
-- `worker`: processo consumidor (`python -m ...worker.main`)
+- `db`: PostgreSQL (with the `vector` extension)
+- `api`: HTTP process (`uvicorn ...server.main:app`)
+- `worker`: consumer process (`python -m ...worker.main`)
 
-A API e o worker devem compartilhar:
-- o mesmo banco
-- o mesmo conjunto de variáveis de ambiente
-- a mesma versão de código
+The API and the worker must share:
+- the same database
+- the same set of environment variables
+- the same code version
 
-## Variáveis obrigatórias
+## Required variables
 
 - `DATABASE_URL`
 - `OPENROUTER_API_KEY`
 - `OPENROUTER_BASE_URL`
 - `OPENROUTER_MODEL`
 
-Recomendadas para operação:
+Recommended for operations:
 - `LOG_JSON=true`
 - `CONTEXT_STRATEGY`
 - `MESSAGE_BUFFER_SECONDS`
@@ -50,26 +50,26 @@ Recomendadas para operação:
 - `EMBEDDING_MODEL`
 - `EMBEDDING_DIMS`
 
-## Ordem de subida
+## Startup order
 
-1. Subir banco PostgreSQL com pgvector.
-2. Subir API (aplica migrações no startup).
-3. Subir Worker (também valida/aplica migrações).
-4. Verificar `GET /health`.
-5. Enviar mensagem de teste para `/webhook/twilio`.
-6. Acompanhar `/api/metrics` e logs.
+1. Bring up PostgreSQL with pgvector.
+2. Bring up the API (applies migrations at startup).
+3. Bring up the Worker (also validates/applies migrations).
+4. Check `GET /health`.
+5. Send a test message to `/webhook/twilio`.
+6. Watch `/api/metrics` and the logs.
 
-## Deploy com Docker (referência)
+## Deploying with Docker (reference)
 
-Os Dockerfiles e `docker-compose.yml` deste repositório já representam a base da Fase 2.
+This repository's Dockerfiles and `docker-compose.yml` already represent the Phase 2 foundation.
 
-Build local:
+Local build:
 
 ```bash
 docker compose build
 ```
 
-Subida local (modo próximo da produção):
+Local startup (near-production mode):
 
 ```bash
 docker compose up -d
@@ -81,29 +81,29 @@ Logs:
 docker compose logs -f api worker db
 ```
 
-## Checklist operacional
+## Operational checklist
 
-- health check responde 200
-- `message_queue` recebe mensagens
-- worker faz transição `queued -> processing -> done|failed`
-- memória semântica persiste em `store` com prefixo `<phone_number>.memories`
-- retries acontecem quando há erro transitório
-- métricas administrativas retornam dados
-- logs estruturados habilitados (`LOG_JSON=true` em produção)
+- health check responds 200
+- `message_queue` receives messages
+- the worker transitions `queued -> processing -> done|failed`
+- semantic memory persists in `store` with prefix `<phone_number>.memories`
+- retries happen on transient errors
+- administrative metrics return data
+- structured logs enabled (`LOG_JSON=true` in production)
 
-## Hardening recomendado
+## Recommended hardening
 
-- mover rate limit HTTP para backend distribuído (Redis ou DB)
-- configurar supervisão de processos (restart policy/health probes)
-- adicionar alertas para:
-  - crescimento de `queue_size`
-  - aumento de `failed`
-  - latência média de processamento
-- proteger rotas admin (authn/authz)
+- move the HTTP rate limit to a distributed backend (Redis or DB)
+- configure process supervision (restart policy/health probes)
+- add alerts for:
+  - `queue_size` growth
+  - increase in `failed`
+  - average processing latency
+- protect admin routes (authn/authz)
 
-## Próxima evolução
+## Next evolution
 
-Ao avançar para fases seguintes:
-- integrar envio de resposta via Twilio no worker
-- validar assinatura Twilio com SDK oficial
-- publicar frontend/admin panel desacoplado
+When moving to the following phases:
+- integrate outbound sending via Twilio in the worker
+- validate the Twilio signature with the official SDK
+- ship a decoupled frontend/admin panel

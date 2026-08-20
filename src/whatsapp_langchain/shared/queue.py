@@ -1,14 +1,14 @@
-"""Operações de fila no PostgreSQL.
+"""PostgreSQL queue operations.
 
-Módulo compartilhado entre API e Worker para manipular a tabela message_queue.
-A API insere mensagens (enqueue), o Worker consome (claim) e
-finaliza (mark_done/failed).
+Module shared between the API and the Worker to manipulate the
+message_queue table. The API inserts messages (enqueue), the Worker
+consumes them (claim) and finalizes them (mark_done/failed).
 
-O debounce agrupa mensagens rápidas do mesmo remetente: se o usuário
-envia 3 mensagens em 2 segundos, elas são concatenadas em uma única
-entrada na fila.
+Debounce groups fast messages from the same sender: if the user sends
+3 messages within 2 seconds, they get concatenated into a single queue
+entry.
 
-Uso:
+Usage:
     from whatsapp_langchain.shared.queue import enqueue_or_buffer
 
     result = await enqueue_or_buffer(pool, phone="+55...", body="Olá")
@@ -36,31 +36,32 @@ async def enqueue_or_buffer(
     message_id: str | None = None,
     buffer_seconds: float = 2.0,
 ) -> EnqueueResult:
-    """Insere mensagem na fila ou agrupa com mensagem pendente (debounce).
+    """Inserts a message into the queue or merges it with a pending one (debounce).
 
-    Se existe uma mensagem 'queued' do mesmo phone+agent com process_after
-    no futuro, concatena o body e reseta o timer. Isso evita que mensagens
-    rápidas (ex: "Oi" + "Tudo bem?" em 1s) gerem duas chamadas ao agente.
+    If a 'queued' message from the same phone+agent exists with
+    process_after in the future, concatenates the body and resets the
+    timer. This avoids fast messages (e.g. "Hi" + "How are you?" within
+    1s) generating two separate agent calls.
 
     Args:
-        pool: Pool de conexões do psycopg.
-        phone_number: Telefone do remetente (E.164).
-        agent_id: ID do agente que vai processar.
-        body: Texto da mensagem.
-        media_url: URL de mídia anexada (opcional).
-        media_type: MIME type da mídia (opcional).
-        to_number: Número destinatário (opcional).
-        message_id: ID externo da mensagem, ex: Twilio MessageSid (opcional).
-        buffer_seconds: Segundos de debounce. Default: 2.0.
+        pool: psycopg connection pool.
+        phone_number: Sender's phone number (E.164).
+        agent_id: ID of the agent that will process it.
+        body: Message text.
+        media_url: Attached media URL (optional).
+        media_type: Media MIME type (optional).
+        to_number: Recipient number (optional).
+        message_id: External message ID, e.g. Twilio MessageSid (optional).
+        buffer_seconds: Debounce seconds. Default: 2.0.
 
     Returns:
-        EnqueueResult com message_id e se foi buffered.
+        EnqueueResult with message_id and whether it was buffered.
     """
     thread_id = f"{phone_number}:{agent_id}"
     process_after = datetime.now(UTC) + timedelta(seconds=buffer_seconds)
 
     async with pool.connection() as conn:
-        # Tenta encontrar mensagem existente para debounce
+        # Tries to find an existing message to debounce against
         cursor = await conn.execute(
             """
             SELECT id, incoming_message
@@ -77,7 +78,7 @@ async def enqueue_or_buffer(
         existing = await cursor.fetchone()
 
         if existing:
-            # Debounce: concatena mensagem e reseta timer
+            # Debounce: concatenate message and reset the timer
             existing_id, existing_body = existing
             new_body = f"{existing_body}\n{body}"
 
@@ -103,7 +104,7 @@ async def enqueue_or_buffer(
             )
             return EnqueueResult(message_id=existing_id, is_buffered=True)
 
-        # Nova mensagem na fila
+        # New message on the queue
         cursor = await conn.execute(
             """
             INSERT INTO message_queue
@@ -142,24 +143,24 @@ async def claim_next(
     pool: AsyncConnectionPool,
     lease_seconds: int = 60,
 ) -> MessageQueue | None:
-    """Busca e reserva a próxima mensagem pronta para processamento.
+    """Finds and reserves the next message ready for processing.
 
-    Usa FOR UPDATE SKIP LOCKED para concorrência segura entre múltiplos workers.
-    Só retorna mensagens com process_after <= NOW() (debounce concluído) e
-    dentro do limite de tentativas.
+    Uses FOR UPDATE SKIP LOCKED for safe concurrency across multiple workers.
+    Only returns messages with process_after <= NOW() (debounce complete)
+    and within the attempts limit.
 
     Args:
-        pool: Pool de conexões do psycopg.
-        lease_seconds: Segundos de lock para o worker processar.
+        pool: psycopg connection pool.
+        lease_seconds: Seconds to lock for the worker to process.
 
     Returns:
-        MessageQueue se houver mensagem disponível, None caso contrário.
+        MessageQueue if a message is available, None otherwise.
     """
     lease_until = datetime.now(UTC) + timedelta(seconds=lease_seconds)
 
     async with pool.connection() as conn:
-        # Evita mensagens presas eternamente em processing após crash:
-        # se o lease expirou e não há mais tentativas, marca como failed.
+        # Avoids messages stuck in processing forever after a crash:
+        # if the lease expired and there are no attempts left, marks it as failed.
         await conn.execute(
             """
             UPDATE message_queue
@@ -259,15 +260,15 @@ async def mark_done(
     media_processing_status: str | None = None,
     media_processing_error: str | None = None,
 ) -> None:
-    """Marca mensagem como processada com sucesso.
+    """Marks a message as successfully processed.
 
     Args:
-        pool: Pool de conexões do psycopg.
-        message_id: ID da mensagem na fila.
-        response: Resposta gerada pelo agente.
-        normalized_input: Texto normalizado enviado ao agente.
-        media_processing_status: Resultado do pré-processamento de mídia.
-        media_processing_error: Erro do pré-processamento de mídia, se houver.
+        pool: psycopg connection pool.
+        message_id: ID of the message in the queue.
+        response: Response generated by the agent.
+        normalized_input: Normalized text sent to the agent.
+        media_processing_status: Result of media preprocessing.
+        media_processing_error: Media preprocessing error, if any.
     """
     async with pool.connection() as conn:
         await conn.execute(
@@ -300,18 +301,18 @@ async def mark_failed(
     message_id: int,
     error: str,
 ) -> None:
-    """Marca mensagem como falha.
+    """Marks a message as failed.
 
-    Se ainda tem tentativas restantes, volta para 'queued' para retry.
-    Caso contrário, marca como 'failed' definitivamente.
+    If it still has attempts remaining, goes back to 'queued' for retry.
+    Otherwise, marks it as permanently 'failed'.
 
     Args:
-        pool: Pool de conexões do psycopg.
-        message_id: ID da mensagem na fila.
-        error: Descrição do erro.
+        pool: psycopg connection pool.
+        message_id: ID of the message in the queue.
+        error: Error description.
     """
     async with pool.connection() as conn:
-        # Verifica se ainda tem tentativas
+        # Checks whether there are attempts remaining
         cursor = await conn.execute(
             "SELECT attempts, max_attempts FROM message_queue WHERE id = %s",
             (message_id,),
@@ -319,8 +320,8 @@ async def mark_failed(
         row = await cursor.fetchone()
 
         if row and row[0] < row[1]:
-            # Ainda tem tentativas: volta para a fila com backoff progressivo
-            # Cada tentativa espera attempts * 5s antes de ser reprocessada
+            # Attempts remaining: goes back to the queue with progressive backoff
+            # Each attempt waits attempts * 5s before being reprocessed
             backoff_seconds = row[0] * 5
             next_retry_at = datetime.now(UTC) + timedelta(seconds=backoff_seconds)
             await conn.execute(
@@ -345,7 +346,7 @@ async def mark_failed(
                 error=error,
             )
         else:
-            # Sem tentativas: falha definitiva
+            # No attempts left: permanent failure
             await conn.execute(
                 """
                 UPDATE message_queue
@@ -372,16 +373,16 @@ async def upsert_conversation(
     agent_id: str,
     last_message: str,
 ) -> None:
-    """Atualiza ou cria registro de conversa.
+    """Updates or creates a conversation record.
 
-    Usado após cada mensagem processada para manter o histórico
-    de conversas atualizado (para o painel admin).
+    Used after every processed message to keep the conversation history
+    up to date (for the admin panel).
 
     Args:
-        pool: Pool de conexões do psycopg.
-        phone_number: Telefone do remetente.
-        agent_id: ID do agente.
-        last_message: Última mensagem processada.
+        pool: psycopg connection pool.
+        phone_number: Sender's phone number.
+        agent_id: Agent ID.
+        last_message: Last processed message.
     """
     thread_id = f"{phone_number}:{agent_id}"
 

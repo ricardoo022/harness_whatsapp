@@ -1,9 +1,9 @@
-"""Middlewares reutilizáveis para agentes LangGraph.
+"""Reusable middlewares for LangGraph agents.
 
-Este módulo contém middlewares que podem ser usados por qualquer agente
-do projeto para gerenciar contexto, validar entrada, etc.
+This module contains middlewares that any agent in the project can use
+to manage context, validate input, etc.
 
-Exemplo:
+Example:
     from whatsapp_langchain.agents.middleware import get_context_middleware
 
     middlewares = get_context_middleware()

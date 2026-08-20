@@ -1,9 +1,9 @@
-"""FastAPI application factory com lifespan.
+"""FastAPI application factory with lifespan.
 
-Entry point do servidor HTTP. Configura logging, banco de dados,
-CORS e inclui todos os routers.
+HTTP server entry point. Configures logging, database,
+CORS, and includes all routers.
 
-Uso:
+Usage:
     uvicorn whatsapp_langchain.server.main:app --reload --port 8000
 """
 
@@ -36,10 +36,10 @@ logger = structlog.get_logger()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Gerencia o ciclo de vida da aplicação.
+    """Manages the application's lifecycle.
 
-    Startup: configura logging, cria pool do banco, aplica migrações.
-    Shutdown: fecha pool do banco.
+    Startup: configures logging, creates the database pool, applies migrations.
+    Shutdown: closes the database pool.
     """
     # Startup
     setup_logging(
@@ -62,12 +62,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="WhatsApp LangChain API",
-    description="API para agentes conversacionais WhatsApp com LangGraph.",
+    description="API for WhatsApp conversational agents built with LangGraph.",
     version="0.1.0",
     lifespan=lifespan,
 )
 
-# CORS para o frontend (Next.js)
+# CORS for the frontend (Next.js)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -82,7 +82,7 @@ app.add_middleware(
 async def agent_not_found_handler(
     request: Request, exc: AgentNotFoundError
 ) -> JSONResponse:
-    """Retorna 400 quando o agent_id não existe no catálogo."""
+    """Returns 400 when agent_id doesn't exist in the catalog."""
     logger.warning("agent_not_found", agent_id=exc.agent_id)
     return JSONResponse(
         status_code=400,

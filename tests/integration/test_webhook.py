@@ -1,7 +1,7 @@
-"""Testes de integração do webhook — FastAPI TestClient.
+"""Webhook integration tests — FastAPI TestClient.
 
-Testa o fluxo de webhook sem banco de dados real.
-Usa mocking para simular pool e operações de fila.
+Tests the webhook flow without a real database.
+Uses mocking to simulate the pool and queue operations.
 """
 
 from unittest.mock import AsyncMock, patch
@@ -17,7 +17,7 @@ client = TestClient(app, raise_server_exceptions=False)
 
 @pytest.fixture(autouse=True)
 def mock_db():
-    """Mock do banco de dados para testes sem PostgreSQL."""
+    """Mocks the database for tests without PostgreSQL."""
     mock_pool = AsyncMock()
 
     with (
@@ -41,10 +41,10 @@ def mock_db():
 
 
 class TestHealthCheck:
-    """Testes do endpoint /health."""
+    """Tests for the /health endpoint."""
 
     def test_health_ok(self):
-        """Retorna 200 quando o banco está acessível."""
+        """Returns 200 when the database is reachable."""
         response = client.get("/health")
         assert response.status_code == 200
         assert response.json() == {
@@ -55,19 +55,19 @@ class TestHealthCheck:
 
 
 class TestWebhookSync:
-    """Testes do webhook síncrono."""
+    """Tests for the synchronous webhook."""
 
     def test_sync_requires_agent(self):
-        """Deve exigir o query param 'agent'."""
+        """Should require the 'agent' query param."""
         response = client.post(
             "/webhook/sync",
             json={"phone": "+5511999999999", "message": "Olá"},
         )
-        # Sem agent= -> 422 (query param obrigatório)
+        # No agent= -> 422 (required query param)
         assert response.status_code == 422
 
     def test_sync_nonexistent_agent(self):
-        """Deve retornar erro para agente inexistente."""
+        """Should return an error for a nonexistent agent."""
         response = client.post(
             "/webhook/sync?agent=nao_existe",
             json={"phone": "+5511999999999", "message": "Olá"},
@@ -76,10 +76,10 @@ class TestWebhookSync:
 
 
 class TestWebhookTwilio:
-    """Testes do webhook Twilio."""
+    """Tests for the Twilio webhook."""
 
     def test_twilio_requires_agent(self):
-        """Deve exigir o query param 'agent'."""
+        """Should require the 'agent' query param."""
         response = client.post(
             "/webhook/twilio",
             data={
@@ -90,11 +90,11 @@ class TestWebhookTwilio:
                 "NumMedia": "0",
             },
         )
-        # Sem agent= -> 422
+        # No agent= -> 422
         assert response.status_code == 422
 
     def test_twilio_nonexistent_agent(self):
-        """Deve retornar erro para agente inexistente."""
+        """Should return an error for a nonexistent agent."""
         response = client.post(
             "/webhook/twilio?agent=nao_existe",
             data={
@@ -109,7 +109,7 @@ class TestWebhookTwilio:
 
     @patch("whatsapp_langchain.server.routes.webhook.enqueue_or_buffer")
     def test_twilio_enqueues_message(self, mock_enqueue):
-        """Deve enfileirar mensagem e retornar TwiML vazio."""
+        """Should enqueue the message and return empty TwiML."""
         from whatsapp_langchain.shared.models import EnqueueResult
 
         mock_enqueue.return_value = EnqueueResult(message_id=1, is_buffered=False)
@@ -128,7 +128,7 @@ class TestWebhookTwilio:
         assert "Response" in response.text
 
     def test_twilio_openapi_exposes_form_fields(self):
-        """Swagger deve exibir body form-encoded para teste manual."""
+        """Swagger should show the form-encoded body for manual testing."""
         openapi = client.get("/openapi.json").json()
         post = openapi["paths"]["/webhook/twilio"]["post"]
         assert "requestBody" in post
@@ -150,10 +150,10 @@ class TestWebhookTwilio:
 
 
 class TestAdminRoutes:
-    """Testes das rotas administrativas."""
+    """Tests for the administrative routes."""
 
     def test_list_agents(self):
-        """Deve listar agentes disponíveis."""
+        """Should list available agents."""
         response = client.get("/api/agents")
         assert response.status_code == 200
         data = response.json()

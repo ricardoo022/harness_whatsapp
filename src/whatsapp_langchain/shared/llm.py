@@ -1,15 +1,15 @@
-"""Factory para criação do modelo LLM com rate limiting.
+"""Factory for creating the LLM model with rate limiting.
 
-Centraliza a criação do ChatOpenAI com InMemoryRateLimiter do LangChain.
-Todos os pontos que criam modelos devem usar esta factory para garantir
-controle de custo uniforme.
+Centralizes ChatOpenAI creation with LangChain's InMemoryRateLimiter.
+Every place that creates models should use this factory to guarantee
+uniform cost control.
 
-Uso:
+Usage:
     from whatsapp_langchain.shared.llm import create_chat_model
 
     model = create_chat_model()                          # default
-    model = create_chat_model(model="gpt-4o-mini")       # override modelo
-    model = create_chat_model(temperature=0.0)           # determinístico
+    model = create_chat_model(model="gpt-4o-mini")       # override model
+    model = create_chat_model(temperature=0.0)           # deterministic
 """
 
 from langchain_core.rate_limiters import InMemoryRateLimiter
@@ -25,10 +25,10 @@ def _get_rate_limiter(
     requests_per_second: float,
     max_bucket_size: int,
 ) -> InMemoryRateLimiter:
-    """Retorna limiter compartilhado por configuração.
+    """Returns a limiter shared per configuration.
 
-    Reusa a mesma instância entre modelos com os mesmos parâmetros para que
-    o bucket represente o throughput real do processo (e não de uma chamada).
+    Reuses the same instance across models with the same parameters so
+    the bucket reflects the process's real throughput (not a single call's).
     """
     key = (requests_per_second, max_bucket_size)
     if key not in _RATE_LIMITERS:
@@ -43,18 +43,18 @@ def create_chat_model(
     model: str | None = None,
     temperature: float | None = None,
 ) -> ChatOpenAI:
-    """Cria ChatOpenAI configurado com rate limiter.
+    """Creates a ChatOpenAI instance configured with a rate limiter.
 
-    O rate limiter usa token bucket: limita requisições por segundo
-    com burst para picos controlados. Valores vêm de settings
-    (LLM_RATE_LIMIT_REQUESTS_PER_SECOND e LLM_RATE_LIMIT_MAX_BURST).
+    The rate limiter uses a token bucket: it limits requests per second
+    with burst capacity for controlled spikes. Values come from settings
+    (LLM_RATE_LIMIT_REQUESTS_PER_SECOND and LLM_RATE_LIMIT_MAX_BURST).
 
     Args:
-        model: Nome do modelo. Default: settings.openrouter_model.
-        temperature: Temperatura. Default: None (usa default do provider).
+        model: Model name. Default: settings.openrouter_model.
+        temperature: Temperature. Default: None (uses the provider's default).
 
     Returns:
-        ChatOpenAI com rate limiter aplicado.
+        ChatOpenAI with the rate limiter applied.
     """
     api_key = settings.openrouter_api_key
     secret_key = SecretStr(api_key.get_secret_value()) if api_key else None

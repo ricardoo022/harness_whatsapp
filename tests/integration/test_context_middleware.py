@@ -1,9 +1,15 @@
-"""Testes de integração para middlewares de contexto.
+"""Integration tests for context middlewares.
 
-Estes testes verificam se as estratégias de gerenciamento de contexto
-(trim, summarize, none) funcionam corretamente com o agente real.
+These tests verify that the context-management strategies (trim,
+summarize, none) work correctly with the real agent.
 
-Executar com: pytest tests/integration/ -v
+Run with: pytest tests/integration/ -v
+
+Note: the message/prompt content sent to the LLM in these tests is
+intentionally left in Portuguese, not translated — some tests (e.g.
+test_summarize_triggers_on_threshold) rely on specific character/token
+counts to cross a trigger threshold, and translating the text could
+silently change those counts and break the test.
 """
 
 import os
@@ -25,10 +31,10 @@ load_dotenv()
 
 @pytest.fixture
 def model():
-    """Modelo configurado para testes."""
+    """Model configured for tests."""
     api_key = os.getenv("OPENROUTER_API_KEY")
     if not api_key:
-        pytest.skip("OPENROUTER_API_KEY não configurada")
+        pytest.skip("OPENROUTER_API_KEY not configured")
 
     return ChatOpenAI(
         model=os.getenv("OPENROUTER_MODEL", "openai/gpt-oss-120b"),
@@ -37,29 +43,29 @@ def model():
     )
 
 
-# --- Testes do Trim Middleware ---
+# --- Trim Middleware Tests ---
 
 
 class TestTrimMiddleware:
-    """Testes para a estratégia trim (por turnos)."""
+    """Tests for the trim (turn-based) strategy."""
 
     def test_trim_creates_middleware(self):
-        """Verifica que o trim cria o middleware corretamente."""
+        """Verifies that trim creates the middleware correctly."""
         middleware = get_context_middleware(strategy="trim", trim_keep_turns=2)
 
         assert len(middleware) == 1
         assert middleware[0] is not None
 
     def test_trim_removes_old_turns(self):
-        """Invoca o middleware real e verifica remoção de turnos antigos."""
+        """Invokes the real middleware and verifies old turns are removed."""
         from langgraph.graph import add_messages
 
         from whatsapp_langchain.agents.middleware.trim import create_trim_middleware
 
-        # keep_turns=2 → mantém os últimos 2 turnos
+        # keep_turns=2 → keeps the last 2 turns
         mw = create_trim_middleware(keep_turns=2)
 
-        # 4 turnos: [h1 a1] [h2 a2] [h3 a3] [h4]
+        # 4 turns: [h1 a1] [h2 a2] [h3 a3] [h4]
         messages = [
             HumanMessage(content="Olá", id="h1"),
             AIMessage(content="Resp 1", id="a1"),
@@ -72,11 +78,11 @@ class TestTrimMiddleware:
 
         result = mw.before_model({"messages": messages}, None)
 
-        # Deve remover turnos 1 e 2 (h1, a1, h2, a2 = 4 mensagens)
+        # Should remove turns 1 and 2 (h1, a1, h2, a2 = 4 messages)
         assert result is not None
         assert len(result["messages"]) == 4
 
-        # Aplica pelo reducer real — igual ao que o LangGraph faz
+        # Applies via the real reducer — same as what LangGraph does
         final = add_messages(messages, result["messages"])
 
         assert len(final) == 3
@@ -85,17 +91,17 @@ class TestTrimMiddleware:
         assert final[2].content == "Msg 4"
 
     def test_trim_with_tool_calls(self):
-        """Turno com tool_calls (4+ msgs) conta como 1 turno."""
+        """A turn with tool_calls (4+ msgs) counts as 1 turn."""
         from langgraph.graph import add_messages
 
         from whatsapp_langchain.agents.middleware.trim import create_trim_middleware
 
-        # keep_turns=2 → mantém os últimos 2 turnos
+        # keep_turns=2 → keeps the last 2 turns
         mw = create_trim_middleware(keep_turns=2)
 
-        # Turno 1: simples (h1, a1)
-        # Turno 2: com tool_calls (h2, a2_tool_call, tool_result, a2_final)
-        # Turno 3: simples (h3, a3)
+        # Turn 1: simple (h1, a1)
+        # Turn 2: with tool_calls (h2, a2_tool_call, tool_result, a2_final)
+        # Turn 3: simple (h3, a3)
         messages = [
             HumanMessage(content="Olá", id="h1"),
             AIMessage(content="Resp 1", id="a1"),
@@ -123,14 +129,14 @@ class TestTrimMiddleware:
 
         result = mw.before_model({"messages": messages}, None)
 
-        # Deve remover turno 1 (h1, a1 = 2 mensagens)
+        # Should remove turn 1 (h1, a1 = 2 messages)
         assert result is not None
         assert len(result["messages"]) == 2
 
-        # Aplica pelo reducer real
+        # Applies via the real reducer
         final = add_messages(messages, result["messages"])
 
-        # Restam turnos 2 e 3 (6 mensagens)
+        # Turns 2 and 3 remain (6 messages)
         assert len(final) == 6
         assert final[0].content == "Consulta estoque"  # h2
         assert final[1].id == "a2_call"
@@ -140,12 +146,12 @@ class TestTrimMiddleware:
         assert final[5].content == "De nada!"  # a3
 
     def test_trim_no_op_when_few_turns(self):
-        """Não faz nada quando há turnos suficientes (dentro do limite)."""
+        """Does nothing when there are enough turns (within the limit)."""
         from whatsapp_langchain.agents.middleware.trim import create_trim_middleware
 
         mw = create_trim_middleware(keep_turns=3)
 
-        # Apenas 2 turnos — abaixo do limite de 3
+        # Only 2 turns — below the limit of 3
         messages = [
             HumanMessage(content="Olá", id="h1"),
             AIMessage(content="Resp 1", id="a1"),
@@ -158,12 +164,12 @@ class TestTrimMiddleware:
         assert result is None
 
     def test_trim_exact_boundary(self):
-        """Não faz nada quando o número de turnos é exatamente o limite."""
+        """Does nothing when the number of turns is exactly the limit."""
         from whatsapp_langchain.agents.middleware.trim import create_trim_middleware
 
         mw = create_trim_middleware(keep_turns=2)
 
-        # Exatamente 2 turnos = limite
+        # Exactly 2 turns = limit
         messages = [
             HumanMessage(content="Olá", id="h1"),
             AIMessage(content="Resp 1", id="a1"),
@@ -176,7 +182,7 @@ class TestTrimMiddleware:
         assert result is None
 
     def test_trim_with_agent_integration(self, model):
-        """Teste de integração: agente com trim responde corretamente."""
+        """Integration test: agent with trim responds correctly."""
         middleware = get_context_middleware(strategy="trim", trim_keep_turns=2)
 
         agent = create_agent(
@@ -186,7 +192,7 @@ class TestTrimMiddleware:
             middleware=middleware,
         )
 
-        # Primeira mensagem
+        # First message
         result = agent.invoke(
             {"messages": [HumanMessage(content="Olá, meu nome é Carlos.")]},
             config={"configurable": {"thread_id": "test-trim-1"}},
@@ -196,14 +202,14 @@ class TestTrimMiddleware:
         assert "messages" in result
 
 
-# --- Testes do Summarize Middleware ---
+# --- Summarize Middleware Tests ---
 
 
 class TestSummarizeMiddleware:
-    """Testes para a estratégia summarize."""
+    """Tests for the summarize strategy."""
 
     def test_summarize_creates_middleware(self):
-        """Verifica que o summarize cria o middleware corretamente."""
+        """Verifies that summarize creates the middleware correctly."""
         middleware = get_context_middleware(
             strategy="summarize",
             summarize_trigger_tokens=100,
@@ -214,12 +220,12 @@ class TestSummarizeMiddleware:
         assert middleware[0] is not None
 
     def test_summarize_no_op_below_threshold(self):
-        """Não sumariza quando tokens estão abaixo do threshold."""
+        """Doesn't summarize when tokens are below the threshold."""
         from whatsapp_langchain.agents.middleware.summarize import (
             create_summarize_middleware,
         )
 
-        # trigger_tokens alto → poucas mensagens não acionam
+        # High trigger_tokens → a few messages won't trigger it
         mw = create_summarize_middleware(
             trigger_tokens=10000,
             keep_messages=2,
@@ -234,24 +240,24 @@ class TestSummarizeMiddleware:
 
         result = mw.before_model({"messages": messages}, None)
 
-        # Nenhuma sumarização necessária
+        # No summarization needed
         assert result is None
 
     def test_summarize_triggers_on_threshold(self, model):
-        """Sumariza quando tokens excedem o threshold."""
+        """Summarizes when tokens exceed the threshold."""
         from whatsapp_langchain.agents.middleware.summarize import (
             create_summarize_middleware,
         )
 
-        # trigger_tokens baixo → sumariza com poucas mensagens
-        # Contagem aproximada: ~4 chars/token
+        # Low trigger_tokens → summarizes with just a few messages
+        # Rough estimate: ~4 chars/token
         mw = create_summarize_middleware(
             model=model,
             trigger_tokens=50,
             keep_messages=2,
         )
 
-        # Mensagens com texto suficiente para ultrapassar 50 tokens
+        # Messages with enough text to exceed 50 tokens
         messages = [
             HumanMessage(
                 content="Meu nome é Carlos, moro em São Paulo.",
@@ -281,12 +287,12 @@ class TestSummarizeMiddleware:
 
         result = mw.before_model({"messages": messages}, None)
 
-        # Sumarização deve ter sido acionada
+        # Summarization should have been triggered
         assert result is not None
         assert "messages" in result
 
-        # O SummarizationMiddleware adiciona HumanMessage
-        # com lc_source="summarization" contendo o resumo
+        # SummarizationMiddleware adds a HumanMessage
+        # with lc_source="summarization" containing the summary
         summary_msgs = [
             m
             for m in result["messages"]
@@ -297,7 +303,7 @@ class TestSummarizeMiddleware:
         assert len(summary_msgs[0].content) > 0
 
     def test_summarize_multi_turn_bounded_history(self, model):
-        """Múltiplos turnos com summarize mantém histórico limitado."""
+        """Multiple turns with summarize keep the history bounded."""
         from langgraph.checkpoint.memory import MemorySaver
 
         checkpointer = MemorySaver()
@@ -318,7 +324,7 @@ class TestSummarizeMiddleware:
         thread = "test-summarize-bounded"
         config = {"configurable": {"thread_id": thread}}
 
-        # Envia 5 mensagens no mesmo thread para acumular tokens
+        # Sends 5 messages on the same thread to accumulate tokens
         prompts = [
             "Meu nome é Carlos, moro em São Paulo.",
             "Trabalho como desenvolvedor Python há 5 anos.",
@@ -334,13 +340,13 @@ class TestSummarizeMiddleware:
                 config=config,
             )
 
-        # Sem summarize: 10 mensagens (5 human + 5 AI)
-        # Com summarize (trigger=100, keep=4): deve ser menor
+        # Without summarize: 10 messages (5 human + 5 AI)
+        # With summarize (trigger=100, keep=4): should be fewer
         final_messages = result["messages"]
         assert len(final_messages) < 10
 
     def test_summarize_with_agent_integration(self, model):
-        """Teste de integração: agente com summarize responde."""
+        """Integration test: agent with summarize responds."""
         middleware = get_context_middleware(
             strategy="summarize",
             summarize_trigger_tokens=500,
@@ -363,21 +369,21 @@ class TestSummarizeMiddleware:
         assert "messages" in result
 
 
-# --- Testes do None (sem middleware) ---
+# --- None (no middleware) Tests ---
 
 
 class TestNoneMiddleware:
-    """Testes para strategy=none (sem gerenciamento de contexto)."""
+    """Tests for strategy=none (no context management)."""
 
     def test_none_returns_empty_list(self):
-        """Verifica que strategy=none retorna lista vazia."""
+        """Verifies that strategy=none returns an empty list."""
         middleware = get_context_middleware(strategy="none")
 
         assert middleware == []
         assert len(middleware) == 0
 
     def test_none_with_agent_integration(self, model):
-        """Teste de integração: agente sem middleware responde corretamente."""
+        """Integration test: agent without middleware responds correctly."""
         middleware = get_context_middleware(strategy="none")
 
         agent = create_agent(
@@ -396,14 +402,14 @@ class TestNoneMiddleware:
         assert "messages" in result
 
 
-# --- Testes da Factory ---
+# --- Factory Tests ---
 
 
 class TestGetContextMiddleware:
-    """Testes para a factory get_context_middleware()."""
+    """Tests for the get_context_middleware() factory."""
 
     def test_default_strategy_comes_from_settings(self):
-        """Sem override, a strategy deve vir de shared.config.settings."""
+        """Without an override, the strategy should come from shared.config.settings."""
         from unittest.mock import patch
 
         from whatsapp_langchain.shared.config import settings
@@ -413,7 +419,7 @@ class TestGetContextMiddleware:
             assert len(middleware) == 1
 
     def test_override_parameters(self):
-        """Verifica que parâmetros override funcionam."""
+        """Verifies that override parameters work."""
         middleware = get_context_middleware(
             strategy="trim",
             trim_keep_turns=3,
@@ -422,17 +428,17 @@ class TestGetContextMiddleware:
         assert len(middleware) == 1
 
     def test_invalid_strategy_returns_empty(self):
-        """Verifica que estratégia inválida retorna lista vazia."""
+        """Verifies that an invalid strategy returns an empty list."""
         middleware = get_context_middleware(strategy="invalid_strategy")
 
         assert middleware == []
 
     def test_none_returns_empty(self):
-        """Sem estratégia de contexto, não deve haver middlewares."""
+        """With no context strategy, there should be no middlewares."""
         middleware = get_context_middleware(strategy="none")
         assert middleware == []
 
     def test_trim_returns_one_middleware(self):
-        """Trim deve produzir um único middleware."""
+        """Trim should produce a single middleware."""
         middleware = get_context_middleware(strategy="trim")
         assert len(middleware) == 1

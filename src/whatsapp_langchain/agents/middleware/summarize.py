@@ -1,19 +1,19 @@
-"""Middleware de Summarize para gerenciamento de contexto.
+"""Summarize middleware for context management.
 
-O summarize é a estratégia mais sofisticada para gerenciar contexto:
-sumariza mensagens antigas preservando informações importantes.
+Summarize is the most sophisticated strategy for managing context:
+it summarizes old messages while preserving important information.
 
 Trade-offs:
-    - Custo: Uma chamada LLM extra por sumarização
-    - Contexto: Preservado (resumo mantém informações chave)
-    - Latência: Adicional (tempo da chamada de sumarização)
+    - Cost: One extra LLM call per summarization
+    - Context: Preserved (the summary keeps key information)
+    - Latency: Extra (time for the summarization call)
 
-Quando usar:
-    - Chatbots onde histórico é importante (atendimento, vendas)
-    - Conversas longas que precisam de contexto
-    - Quando qualidade é prioridade sobre custo
+When to use:
+    - Chatbots where history matters (support, sales)
+    - Long conversations that need context
+    - When quality is a priority over cost
 
-Exemplo:
+Example:
     from whatsapp_langchain.agents.middleware.summarize import (
         create_summarize_middleware,
         DEFAULT_PROMPT,
@@ -33,8 +33,12 @@ from langchain_openai import ChatOpenAI
 from whatsapp_langchain.shared.config import settings
 from whatsapp_langchain.shared.llm import create_chat_model
 
-# Prompt padrão para sumarização em português
-# O placeholder {messages} é OBRIGATÓRIO - o LangChain insere o histórico aqui
+# Default Portuguese summarization prompt. Kept in Portuguese on purpose:
+# the resulting summary is fed back into the agent's message history, which
+# then continues the conversation in Portuguese with the WhatsApp end user
+# (see prompts.py's SYSTEM_PROMPT) — an English summary would be
+# inconsistent context in an otherwise Portuguese conversation.
+# The {messages} placeholder is REQUIRED - LangChain inserts the history there
 DEFAULT_PROMPT = """Resuma a conversa a seguir de forma concisa.
 
 ## Conversa
@@ -62,40 +66,40 @@ def create_summarize_middleware(
     keep_messages: int = 10,
     prompt: str | None = None,
 ) -> SummarizationMiddleware:
-    """Cria middleware que sumariza mensagens antigas.
+    """Creates middleware that summarizes old messages.
 
-    Quando o histórico excede `trigger_tokens`, o middleware sumariza
-    as mensagens antigas e mantém apenas as `keep_messages` mais recentes
-    junto com o resumo.
+    When the history exceeds `trigger_tokens`, the middleware summarizes
+    the old messages and keeps only the most recent `keep_messages`
+    together with the summary.
 
     Args:
-        model: Modelo para sumarização. Se None, cria um usando env vars.
-               Recomendado usar um modelo barato/rápido.
-        trigger_tokens: Tokens antes de acionar sumarização.
+        model: Model used for summarization. If None, creates one using env vars.
+               Recommended to use a cheap/fast model.
+        trigger_tokens: Tokens before triggering summarization.
                         Default: 4000.
-        keep_messages: Mensagens recentes a manter após sumarização.
+        keep_messages: Recent messages to keep after summarizing.
                        Default: 10.
-        prompt: Prompt customizado para sumarização.
-                Default: prompt em português focado em preservar contexto.
+        prompt: Custom prompt for summarization.
+                Default: Portuguese prompt focused on preserving context.
 
     Returns:
-        SummarizationMiddleware configurado.
+        Configured SummarizationMiddleware.
 
-    Exemplo:
-        Conversa com 8000 tokens, trigger=4000, keep=4:
+    Example:
+        Conversation with 8000 tokens, trigger=4000, keep=4:
 
-        Antes:  [system] [u1] [a1] [u2] [a2] ... [u10] [a10]
-        Depois: [system] [summary] [u9] [a9] [u10] [a10]
+        Before: [system] [u1] [a1] [u2] [a2] ... [u10] [a10]
+        After:  [system] [summary] [u9] [a9] [u10] [a10]
 
-        O [summary] contém um resumo das mensagens u1-u8/a1-a8.
+        The [summary] contains a summary of messages u1-u8/a1-a8.
     """
     resolved_prompt = prompt or DEFAULT_PROMPT
 
-    # Se não passou modelo, cria usando factory centralizada (shared/llm.py)
+    # If no model was passed, create one using the centralized factory (shared/llm.py)
     if model is None:
         model = create_chat_model(
             model=settings.summarize_model,
-            temperature=0.0,  # Determinístico para resumos consistentes
+            temperature=0.0,  # Deterministic for consistent summaries
         )
 
     return SummarizationMiddleware(

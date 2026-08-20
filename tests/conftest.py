@@ -1,7 +1,7 @@
-"""Fixtures compartilhadas para testes.
+"""Shared fixtures for tests.
 
-Este arquivo é carregado automaticamente pelo pytest.
-Contém fixtures reutilizáveis em todos os testes.
+This file is loaded automatically by pytest.
+Contains fixtures reused across all tests.
 """
 
 import os
@@ -9,16 +9,16 @@ import os
 import pytest
 from dotenv import load_dotenv
 
-# Carrega .env antes de qualquer teste
+# Loads .env before any test runs
 load_dotenv()
 
 
 @pytest.fixture
 def check_calcom_credentials():
-    """Verifica se as credenciais do Cal.com estão configuradas.
+    """Checks whether Cal.com credentials are configured.
 
-    Não é autouse — só os testes do waitlist_negotiator que realmente
-    chamam a API do Cal.com precisam pedir esta fixture.
+    Not autouse — only the waitlist_negotiator tests that actually call
+    the Cal.com API need to request this fixture.
     """
     if not os.getenv("CALCOM_API_KEY") or not os.getenv("CALCOM_EVENT_TYPE_ID"):
         pytest.skip(
@@ -29,7 +29,7 @@ def check_calcom_credentials():
 
 @pytest.fixture
 def sample_messages():
-    """Mensagens de exemplo para testes de contexto."""
+    """Sample messages for context tests."""
     return [
         {"role": "user", "content": "Olá, meu nome é João."},
         {"role": "assistant", "content": "Olá João! Como posso ajudar?"},

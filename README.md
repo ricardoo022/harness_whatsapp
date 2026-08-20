@@ -1,46 +1,46 @@
 # WhatsApp LangChain
 
-Template educacional e production-ready para construir sistemas de agentes de IA no WhatsApp com LangGraph.
+Educational and production-ready template for building AI agent systems on WhatsApp with LangGraph.
 
-## O que é?
+## What is it?
 
-Um sistema completo e production-ready que conecta agentes de IA ao WhatsApp. Você define o comportamento do agente com LangChain/LangGraph, e a infraestrutura do projeto cuida do resto: recebimento de mensagens, processamento assíncrono, memória e operação.
+A complete, production-ready system that connects AI agents to WhatsApp. You define the agent's behavior with LangChain/LangGraph, and the project's infrastructure takes care of the rest: receiving messages, asynchronous processing, memory, and operations.
 
-O objetivo deste repositório é ensinar arquitetura de sistemas em volta do agente:
-- entrada confiável de mensagens
-- processamento assíncrono
-- persistência de contexto e memória
-- observabilidade, retries e limites
+The goal of this repository is to teach systems architecture around the agent:
+- reliable message ingestion
+- asynchronous processing
+- context and memory persistence
+- observability, retries, and limits
 
-## Fase Atual
+## Current Phase
 
-**Fase 2 concluída (pronta para tag e início da Fase 3).**
+**Phase 2 complete (ready for tagging and the start of Phase 3).**
 
-Já implementado no código:
-- API FastAPI com webhook Twilio assíncrono (`/webhook/twilio`)
-- fila em PostgreSQL com debounce e retry
-- worker assíncrono para processamento LangGraph
-- bootstrap de schema LangGraph no startup (sem criação lazy no primeiro request)
-- ciclo de vida explícito no worker para `checkpointer`/`store` (abertos no boot e reutilizados)
-- checkpointer PostgreSQL (`thread_id`) para contexto por conversa
-- memória semântica com `AsyncPostgresStore` + embeddings (`user_id`)
-- middleware de contexto (`trim`, `summarize`, `none`)
-- tools de memória semântica (`save_memory` e `read_memory`)
-- processamento de mídia (imagem e áudio) via OpenRouter multimodal
-- rate limit por telefone (in-memory)
-- rotas administrativas (`/api/agents`, `/api/chats`, `/api/metrics`)
-- endpoint síncrono educacional (`/webhook/sync`)
+Already implemented in the code:
+- FastAPI API with an asynchronous Twilio webhook (`/webhook/twilio`)
+- PostgreSQL queue with debounce and retry
+- asynchronous worker for LangGraph processing
+- LangGraph schema bootstrap at startup (no lazy creation on the first request)
+- explicit lifecycle in the worker for `checkpointer`/`store` (opened at boot and reused)
+- PostgreSQL checkpointer (`thread_id`) for per-conversation context
+- semantic memory with `AsyncPostgresStore` + embeddings (`user_id`)
+- context middleware (`trim`, `summarize`, `none`)
+- semantic memory tools (`save_memory` and `read_memory`)
+- media processing (image and audio) via multimodal OpenRouter
+- per-phone rate limit (in-memory)
+- administrative routes (`/api/agents`, `/api/chats`, `/api/metrics`)
+- educational synchronous endpoint (`/webhook/sync`)
 
-Fora do escopo da Fase 2 (próximas fases):
-- envio de resposta para WhatsApp via API Twilio (worker hoje salva resposta no banco)
-- validação completa de assinatura Twilio
-- frontend/admin panel integrado neste repositório
+Out of scope for Phase 2 (upcoming phases):
+- sending the response back to WhatsApp via the Twilio API (the worker currently saves the response to the database)
+- full Twilio signature validation
+- frontend/admin panel integrated into this repository
 
-## Arquitetura
+## Architecture
 
-![Arquitetura](docs/architecture.png)
+![Architecture](docs/architecture.png)
 
-Fluxo principal:
+Main flow:
 
 ```text
 WhatsApp/Twilio -> API (/webhook/twilio) -> PostgreSQL (message_queue)
@@ -48,7 +48,7 @@ WhatsApp/Twilio -> API (/webhook/twilio) -> PostgreSQL (message_queue)
                                               -> PostgreSQL (response, conversation)
 ```
 
-Separar API e Worker evita bloqueio na borda HTTP e melhora confiabilidade sob carga.
+Separating the API and the Worker avoids blocking at the HTTP edge and improves reliability under load.
 
 ## Quick Start
 
@@ -61,22 +61,22 @@ make setup
 cp .env.example .env
 ```
 
-Edite o `.env` e configure pelo menos:
+Edit `.env` and configure at least:
 
 ```bash
 OPENROUTER_API_KEY=sk-or-v1-...
 ```
 
-### 2. Suba o stack da Fase 2
+### 2. Bring up the Phase 2 stack
 
 ```bash
 make up
-# sobe: db + api + worker
+# brings up: db + api + worker
 ```
 
-### Acesso ao banco (DBeaver)
+### Database access (DBeaver)
 
-Use estes dados de conexão PostgreSQL:
+Use these PostgreSQL connection details:
 
 - Host: `localhost`
 - Port: `5432`
@@ -84,13 +84,13 @@ Use estes dados de conexão PostgreSQL:
 - User: `postgres`
 - Password: `postgres`
 
-Valide saúde da API:
+Check the API's health:
 
 ```bash
 curl http://localhost:8000/health
 ```
 
-### 3. Teste rápido (endpoint síncrono)
+### 3. Quick test (synchronous endpoint)
 
 ```bash
 curl -X POST "http://localhost:8000/webhook/sync?agent=waitlist_negotiator" \
@@ -98,7 +98,7 @@ curl -X POST "http://localhost:8000/webhook/sync?agent=waitlist_negotiator" \
   -d '{"phone":"+5511999999999","message":"Olá!"}'
 ```
 
-### 4. Teste assíncrono (simulando Twilio)
+### 4. Asynchronous test (simulating Twilio)
 
 ```bash
 curl -X POST "http://localhost:8000/webhook/twilio?agent=waitlist_negotiator" \
@@ -109,46 +109,46 @@ curl -X POST "http://localhost:8000/webhook/twilio?agent=waitlist_negotiator" \
   -d "NumMedia=0"
 ```
 
-Acompanhe métricas:
+Track metrics:
 
 ```bash
 curl http://localhost:8000/api/metrics
 curl http://localhost:8000/api/chats
 ```
 
-## Estrutura do Projeto
+## Project Structure
 
 ```text
 whatsapp-langchain/
 ├── src/whatsapp_langchain/
-│   ├── agents/        # Catálogo de agentes, middleware e tools
-│   ├── server/        # API FastAPI (webhooks + admin APIs)
-│   ├── worker/        # Loop consumidor da fila e execução dos agentes
-│   └── shared/        # Config, DB, fila, modelos, logging, factory LLM
-├── db/migrations/     # Schema SQL (fila + conversas + vector)
-├── docs/              # Documentação técnica e onboarding
-└── tests/             # Unit e integração
+│   ├── agents/        # Agent catalog, middleware, and tools
+│   ├── server/        # FastAPI API (webhooks + admin APIs)
+│   ├── worker/        # Queue-consuming loop and agent execution
+│   └── shared/        # Config, DB, queue, models, logging, LLM factory
+├── db/migrations/     # SQL schema (queue + conversations + vector)
+├── docs/              # Technical and onboarding documentation
+└── tests/             # Unit and integration tests
 ```
 
-## Aprendizado (foco em sistemas)
+## Learning (systems focus)
 
-Este projeto é para aprender decisões de engenharia reais:
-- fronteiras entre serviços (`server`, `worker`, `shared`)
-- contratos de dados (`MessageQueue`, `Conversation`, webhook payload)
-- estados e transições (`queued -> processing -> done/failed`)
-- consistência operacional (retry com backoff, debounce, lease)
-- limites e custo (rate limit HTTP e rate limit de LLM)
+This project is meant for learning real engineering decisions:
+- boundaries between services (`server`, `worker`, `shared`)
+- data contracts (`MessageQueue`, `Conversation`, webhook payload)
+- states and transitions (`queued -> processing -> done/failed`)
+- operational consistency (retry with backoff, debounce, lease)
+- limits and cost (HTTP rate limit and LLM rate limit)
 
-Para detalhes técnicos:
-- [Arquitetura](docs/ARCHITECTURE.md)
-- [Primeiros Passos](docs/GETTING_STARTED.md)
-- [Criando Agentes](docs/ADDING_AGENTS.md)
-- [Banco de Dados](docs/DATABASE.md)
+For technical details:
+- [Architecture](docs/ARCHITECTURE.md)
+- [Getting Started](docs/GETTING_STARTED.md)
+- [Creating Agents](docs/ADDING_AGENTS.md)
+- [Database](docs/DATABASE.md)
 - [Deploy](docs/DEPLOY.md)
 
 
 
-## Comandos úteis
+## Useful Commands
 
 ```bash
 make help
@@ -164,11 +164,11 @@ make test-demo
 
 ## Roadmap
 
-- **Fase 1** concluída: base de agentes + middleware de contexto
-- **Fase 2** concluída: API + Worker + PostgreSQL + observabilidade operacional
-- **Fase 3** planejada: integração Twilio (envio/assinatura) + cenários de debounce
-- **Fase 4** planejada: deploy de produção + testes de stress sob carga
+- **Phase 1** complete: agent foundation + context middleware
+- **Phase 2** complete: API + Worker + PostgreSQL + operational observability
+- **Phase 3** planned: Twilio integration (sending/signature) + debounce scenarios
+- **Phase 4** planned: production deploy + load/stress testing
 
-## Licença
+## License
 
-[TOPHAWKS Community License](LICENSE) - uso restrito a membros da comunidade [TOPHAWKS](https://www.rhawk.pro/comunidade).
+[TOPHAWKS Community License](LICENSE) - use restricted to members of the [TOPHAWKS](https://www.rhawk.pro/comunidade) community.

@@ -1,5 +1,5 @@
-"""Testes de integração.
+"""Integration tests.
 
-Estes testes fazem chamadas reais ao LLM via OpenRouter.
-Requerem OPENROUTER_API_KEY configurada no .env.
+These tests make real calls to the LLM via OpenRouter.
+Require OPENROUTER_API_KEY configured in .env.
 """

@@ -1,4 +1,4 @@
-"""System prompt do agente waitlist_negotiator."""
+"""System prompt for the waitlist_negotiator agent."""
 
 SYSTEM_PROMPT = """Você é o assistente de reagendamento de um profissional autônomo
 (personal trainer, terapeuta, tutor, cabeleireiro/esteticista freelancer).

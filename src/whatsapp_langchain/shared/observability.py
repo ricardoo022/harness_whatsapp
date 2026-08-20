@@ -1,18 +1,18 @@
-"""Configuração de logging estruturado com structlog.
+"""Structured logging configuration with structlog.
 
-Centraliza a configuração de logging do projeto.
-Em dev, mostra logs coloridos e legíveis (pretty).
-Em prod (LOG_JSON=true), emite JSON para ferramentas de observabilidade.
+Centralizes the project's logging configuration.
+In dev, shows colored, readable (pretty) logs.
+In prod (LOG_JSON=true), emits JSON for observability tooling.
 
-Uso:
+Usage:
     from whatsapp_langchain.shared.observability import setup_logging
 
     setup_logging(log_level="info", json_output=False)
 
-    # Depois, em qualquer módulo:
+    # Then, in any module:
     import structlog
     logger = structlog.get_logger()
-    logger.info("mensagem_processada", phone="+55...", agent="rhawk")
+    logger.info("message_processed", phone="+55...", agent="rhawk")
 """
 
 import logging
@@ -22,13 +22,13 @@ import structlog
 
 
 def setup_logging(log_level: str = "info", json_output: bool = False) -> None:
-    """Configura structlog para o projeto.
+    """Configures structlog for the project.
 
     Args:
-        log_level: Nível de log (debug, info, warning, error). Default: "info".
-        json_output: Se True, emite JSON (para prod). Se False, formato colorido (dev).
+        log_level: Log level (debug, info, warning, error). Default: "info".
+        json_output: If True, emits JSON (for prod). If False, colored format (dev).
     """
-    # Processadores compartilhados entre dev e prod
+    # Processors shared between dev and prod
     shared_processors: list[structlog.types.Processor] = [
         structlog.contextvars.merge_contextvars,
         structlog.stdlib.add_log_level,
@@ -39,10 +39,10 @@ def setup_logging(log_level: str = "info", json_output: bool = False) -> None:
     ]
 
     if json_output:
-        # Prod: JSON limpo para ferramentas de observabilidade
+        # Prod: clean JSON for observability tooling
         renderer: structlog.types.Processor = structlog.processors.JSONRenderer()
     else:
-        # Dev: formato colorido e legível
+        # Dev: colored, readable format
         renderer = structlog.dev.ConsoleRenderer()
 
     structlog.configure(
@@ -55,7 +55,7 @@ def setup_logging(log_level: str = "info", json_output: bool = False) -> None:
         cache_logger_on_first_use=True,
     )
 
-    # Configura o logging padrão do Python para capturar logs de libs externas
+    # Configures Python's standard logging to capture logs from external libs
     formatter = structlog.stdlib.ProcessorFormatter(
         processors=[
             structlog.stdlib.ProcessorFormatter.remove_processors_meta,
@@ -71,6 +71,6 @@ def setup_logging(log_level: str = "info", json_output: bool = False) -> None:
     root_logger.addHandler(handler)
     root_logger.setLevel(log_level.upper())
 
-    # Reduz ruído de libs externas
+    # Reduces noise from external libs
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
     logging.getLogger("httpx").setLevel(logging.WARNING)

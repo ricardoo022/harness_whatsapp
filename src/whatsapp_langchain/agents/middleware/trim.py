@@ -1,24 +1,24 @@
-"""Middleware de Trim para gerenciamento de contexto.
+"""Trim middleware for context management.
 
-O trim é a estratégia mais simples e barata para gerenciar contexto:
-remove turnos antigos e mantém apenas os N mais recentes.
+Trim is the simplest and cheapest strategy for managing context: it
+removes old turns and keeps only the N most recent ones.
 
-Um **turno** começa em cada HumanMessage e inclui tudo até o próximo
-HumanMessage (respostas do AI, tool calls, tool results, etc).
-Isso garante que ``keep_turns=3`` sempre mantém 3 trocas completas,
-independente de quantas tool_calls existam em cada turno.
+A **turn** starts at each HumanMessage and includes everything up to the
+next HumanMessage (AI responses, tool calls, tool results, etc).
+This guarantees that ``keep_turns=3`` always keeps 3 complete exchanges,
+regardless of how many tool_calls exist within each turn.
 
 Trade-offs:
-    - Custo: Zero (não faz chamada LLM extra)
-    - Contexto: Perdido (turnos antigos são descartados)
-    - Latência: Nenhuma
+    - Cost: Zero (no extra LLM call)
+    - Context: Lost (old turns are discarded)
+    - Latency: None
 
-Quando usar:
-    - Chatbots simples onde histórico antigo não importa
-    - Testes e desenvolvimento
-    - Quando custo é prioridade sobre contexto
+When to use:
+    - Simple chatbots where old history doesn't matter
+    - Tests and development
+    - When cost is a priority over context
 
-Exemplo:
+Example:
     from whatsapp_langchain.agents.middleware import create_trim_middleware
 
     trim = create_trim_middleware(keep_turns=5)
@@ -34,50 +34,50 @@ from langgraph.runtime import Runtime
 
 
 def create_trim_middleware(keep_turns: int = 5):
-    """Cria middleware que mantém apenas os N turnos mais recentes.
+    """Creates middleware that keeps only the N most recent turns.
 
-    Um turno = 1 HumanMessage + todas as respostas até o próximo HumanMessage.
-    Isso inclui AIMessage, ToolMessage, etc. Turnos são a unidade atômica —
-    nunca cortamos no meio de um turno.
+    A turn = 1 HumanMessage + all responses up to the next HumanMessage.
+    This includes AIMessage, ToolMessage, etc. Turns are the atomic unit —
+    we never cut in the middle of a turn.
 
-    O system prompt não precisa de tratamento — o ``create_agent()`` o injeta
-    automaticamente via ``ModelRequest.system_message`` a cada chamada.
+    The system prompt needs no special handling — ``create_agent()`` injects
+    it automatically via ``ModelRequest.system_message`` on every call.
 
     Args:
-        keep_turns: Número de turnos recentes a manter. Default: 5.
+        keep_turns: Number of recent turns to keep. Default: 5.
 
     Returns:
-        Função middleware decorada com @before_model.
+        Middleware function decorated with @before_model.
 
-    Exemplo:
-        Conversa com 4 turnos, keep_turns=2:
+    Example:
+        Conversation with 4 turns, keep_turns=2:
 
-        Antes:  [h1 a1] [h2 a2 tool1 a2b] [h3 a3] [h4 a4]
-        Depois: [h3 a3] [h4 a4]
+        Before: [h1 a1] [h2 a2 tool1 a2b] [h3 a3] [h4 a4]
+        After:  [h3 a3] [h4 a4]
 
-        Note que o turno 2 tinha tool_calls (4 msgs) mas conta como 1 turno.
+        Note that turn 2 had tool_calls (4 msgs) but still counts as 1 turn.
 
-    Importante:
-        O reducer ``add_messages`` faz merge, não replace — retornar uma lista
-        menor NÃO remove mensagens. Usamos RemoveMessage para cada mensagem
-        que deve sair do estado.
+    Important:
+        The ``add_messages`` reducer merges rather than replaces — returning a
+        shorter list does NOT remove messages. We use RemoveMessage for every
+        message that should leave the state.
     """
 
     @before_model
     def trim_messages(state: AgentState, runtime: Runtime) -> dict[str, Any] | None:
         messages = state["messages"]
 
-        # Encontra os índices onde cada turno começa (cada HumanMessage)
+        # Find the indices where each turn starts (each HumanMessage)
         boundaries = [i for i, m in enumerate(messages) if isinstance(m, HumanMessage)]
 
-        # Se temos poucos turnos, não precisa fazer trim
+        # If we have few turns, no trimming is needed
         if len(boundaries) <= keep_turns:
             return None
 
-        # O ponto de corte é o início do turno N contando de trás pra frente
+        # The cutoff point is the start of turn N counting from the end
         cutoff = boundaries[-keep_turns]
 
-        # Remove tudo antes do ponto de corte
+        # Remove everything before the cutoff point
         messages_to_remove = messages[:cutoff]
 
         return {

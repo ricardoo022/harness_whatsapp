@@ -1,4 +1,4 @@
-"""Testes de claim da fila com recuperação de lease expirado."""
+"""Tests for queue claiming with expired lease recovery."""
 
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock
@@ -9,7 +9,7 @@ from whatsapp_langchain.shared.queue import claim_next
 
 
 class TestClaimNextLeaseRecovery:
-    """Garante que mensagens não ficam presas em status processing."""
+    """Ensures messages don't get stuck in processing status."""
 
     @pytest.fixture
     def mock_pool(self):
@@ -26,7 +26,7 @@ class TestClaimNextLeaseRecovery:
     async def test_marks_expired_processing_as_failed_when_max_attempts_reached(
         self, mock_pool
     ):
-        """Lease expirado sem retries restantes deve virar failed."""
+        """An expired lease with no retries left should become failed."""
         pool, conn = mock_pool
 
         stale_cursor = AsyncMock()
@@ -47,7 +47,7 @@ class TestClaimNextLeaseRecovery:
         assert "attempts >= max_attempts" in stale_sql
 
     async def test_reclaims_expired_processing_when_attempts_remain(self, mock_pool):
-        """Claim deve considerar processing com lease expirado para retry."""
+        """Claim should consider processing entries with an expired lease for retry."""
         pool, conn = mock_pool
 
         stale_cursor = AsyncMock()

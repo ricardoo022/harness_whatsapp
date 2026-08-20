@@ -1,9 +1,15 @@
-"""Pré-processamento de mídia (imagem/áudio) antes do agente.
+"""Media (image/audio) preprocessing before the agent.
 
-Regra arquitetural:
-- O agente sempre recebe texto.
-- Se mídia está desabilitada ou falha no pré-processamento, a mensagem não
-  chega ao agente e uma resposta automática é enviada ao usuário.
+Architectural rule:
+- The agent always receives text.
+- If media is disabled or preprocessing fails, the message never reaches
+  the agent, and an automatic reply is sent to the user.
+
+Note: the AUTO_RESPONSE_* constants and the prompts inside
+`_describe_image`/`_transcribe_audio` below are kept in Portuguese on
+purpose — the former are sent straight to the WhatsApp end user, and the
+latter's output gets embedded into the message the agent reads and
+responds to in Portuguese (see each agent's SYSTEM_PROMPT).
 """
 
 from __future__ import annotations
@@ -38,7 +44,7 @@ AUTO_RESPONSE_UNSUPPORTED_MEDIA = (
 
 @dataclass
 class MediaPreprocessResult:
-    """Resultado do pré-processamento de entrada antes do agente."""
+    """Result of preprocessing the input before the agent."""
 
     should_invoke_agent: bool
     normalized_text: str | None
@@ -52,7 +58,7 @@ async def download_media(
     account_sid: str = "",
     auth_token: str = "",
 ) -> bytes:
-    """Faz download de mídia do Twilio."""
+    """Downloads media from Twilio."""
     auth = (account_sid, auth_token) if account_sid else None
 
     async with httpx.AsyncClient() as client:
@@ -72,7 +78,7 @@ def _media_kind(media_type: str | None) -> str:
 
 
 def _audio_format_from_media_type(media_type: str) -> str:
-    """Mapeia MIME type para formato aceito em input_audio."""
+    """Maps a MIME type to a format accepted by input_audio."""
     m = media_type.lower()
     if "wav" in m or "wave" in m:
         return "wav"
@@ -86,7 +92,7 @@ def _audio_format_from_media_type(media_type: str) -> str:
 
 
 def _extract_text(content: str | list | None) -> str:
-    """Extrai texto de respostas OpenRouter com content string ou lista."""
+    """Extracts text from OpenRouter responses with string or list content."""
     if content is None:
         return ""
     if isinstance(content, str):
@@ -101,7 +107,7 @@ def _extract_text(content: str | list | None) -> str:
 
 
 async def _chat_completion_media(messages: list[dict]) -> str:
-    """Executa chamada multimodal no OpenRouter usando modelo de mídia."""
+    """Runs a multimodal call on OpenRouter using the media model."""
     api_key = settings.openrouter_api_key
     if not api_key:
         raise RuntimeError("OPENROUTER_API_KEY não configurada")
@@ -209,7 +215,7 @@ async def preprocess_incoming_message(
     media_url: str | None = None,
     media_type: str | None = None,
 ) -> MediaPreprocessResult:
-    """Normaliza entrada para texto antes da chamada ao agente."""
+    """Normalizes the input to text before calling the agent."""
     if not media_url and not media_type:
         return MediaPreprocessResult(
             should_invoke_agent=True,
@@ -217,7 +223,7 @@ async def preprocess_incoming_message(
             media_processing_status="none",
         )
 
-    # Payload de mídia incompleto: não invoca agente.
+    # Incomplete media payload: does not invoke the agent.
     if not media_url or not media_type:
         return MediaPreprocessResult(
             should_invoke_agent=False,
@@ -272,7 +278,7 @@ async def preprocess_incoming_message(
             normalized = "\n".join(parts)
 
         else:
-            # Guard-rail: só entra aqui em caso inesperado
+            # Guard-rail: only reached in an unexpected case
             return MediaPreprocessResult(
                 should_invoke_agent=False,
                 normalized_text=None,
@@ -306,7 +312,7 @@ async def build_human_message(
     media_url: str | None = None,
     media_type: str | None = None,
 ) -> HumanMessage:
-    """Compatibilidade: retorna HumanMessage de texto (sem multimodal)."""
+    """Compatibility helper: returns a text HumanMessage (no multimodal)."""
     pre = await preprocess_incoming_message(
         body=body,
         media_url=media_url,

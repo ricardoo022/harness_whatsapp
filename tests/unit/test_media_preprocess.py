@@ -1,4 +1,4 @@
-"""Testes unitários do pré-processamento de mídia antes do agente."""
+"""Unit tests for media preprocessing before the agent."""
 
 from unittest.mock import AsyncMock, patch
 
@@ -13,7 +13,7 @@ from whatsapp_langchain.worker.media import (
 
 
 class TestMediaPreprocess:
-    """Cenários de normalização de entrada para texto."""
+    """Scenarios for normalizing input to text."""
 
     async def test_no_media_keeps_text(self):
         result = await preprocess_incoming_message(

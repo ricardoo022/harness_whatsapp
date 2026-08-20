@@ -1,28 +1,28 @@
-"""Factory para middlewares de gerenciamento de contexto.
+"""Factory for context-management middlewares.
 
-Este módulo fornece uma interface unificada para escolher entre diferentes
-estratégias de gerenciamento de contexto via variável de ambiente.
+This module provides a unified interface to choose between different
+context-management strategies via an environment variable.
 
-Estratégias disponíveis:
-    - trim: Remove turnos antigos (custo zero, perde contexto)
-    - summarize: Sumariza mensagens antigas (custo extra, preserva contexto)
-    - none: Sem gerenciamento (para testes ou conversas curtas)
+Available strategies:
+    - trim: Removes old turns (zero cost, loses context)
+    - summarize: Summarizes old messages (extra cost, preserves context)
+    - none: No management (for tests or short conversations)
 
-Configuração via .env:
+Configuration via .env:
     CONTEXT_STRATEGY=trim              # trim | summarize | none
 
-    # Para TRIM:
-    TRIM_KEEP_TURNS=5                  # Turnos recentes a manter
+    # For TRIM:
+    TRIM_KEEP_TURNS=5                  # Recent turns to keep
 
-    # Para SUMMARIZE:
-    SUMMARIZE_TRIGGER_TOKENS=4000      # Tokens antes de sumarizar
-    SUMMARIZE_KEEP_MESSAGES=10         # Mensagens a manter após sumarização
-    SUMMARIZE_MODEL=anthropic/claude-3-haiku  # Modelo para sumarização
+    # For SUMMARIZE:
+    SUMMARIZE_TRIGGER_TOKENS=4000      # Tokens before summarizing
+    SUMMARIZE_KEEP_MESSAGES=10         # Messages to keep after summarizing
+    SUMMARIZE_MODEL=anthropic/claude-3-haiku  # Model used for summarization
 
-Exemplo:
+Example:
     from whatsapp_langchain.agents.middleware import get_context_middleware
 
-    # Lê configuração do .env automaticamente
+    # Reads configuration from .env automatically
     middlewares = get_context_middleware()
 
     agent = create_agent(
@@ -48,33 +48,33 @@ def get_context_middleware(
     summarize_model: str | None = None,
     summarize_prompt: str | None = None,
 ) -> list[Any]:
-    """Retorna lista de middlewares baseado na estratégia configurada.
+    """Returns a list of middlewares based on the configured strategy.
 
-    Lê defaults de `shared.config.settings`, mas permite override via parâmetros.
+    Reads defaults from `shared.config.settings`, but allows overrides via parameters.
 
     Args:
-        strategy: Estratégia de contexto (trim/summarize/none).
+        strategy: Context strategy (trim/summarize/none).
                   Default: settings.context_strategy.
-        trim_keep_turns: Turnos recentes a manter no trim.
+        trim_keep_turns: Recent turns to keep with trim.
                          Default: settings.trim_keep_turns.
-        summarize_trigger_tokens: Tokens antes de acionar sumarização.
+        summarize_trigger_tokens: Tokens before triggering summarization.
                                   Default: settings.summarize_trigger_tokens.
-        summarize_keep_messages: Mensagens a manter após sumarização.
+        summarize_keep_messages: Messages to keep after summarizing.
                                  Default: settings.summarize_keep_messages.
-        summarize_model: Modelo para sumarização.
+        summarize_model: Model used for summarization.
                          Default: settings.summarize_model.
-        summarize_prompt: Prompt customizado para sumarização.
-                          Default: prompt padrão em português (ver summarize.py).
+        summarize_prompt: Custom prompt for summarization.
+                          Default: default Portuguese prompt (see summarize.py).
 
     Returns:
-        Lista de middlewares para passar ao create_agent().
-        Lista vazia se strategy="none".
+        List of middlewares to pass to create_agent().
+        Empty list if strategy="none".
 
-    Exemplo:
-        # Usando configuração do .env
+    Example:
+        # Using .env configuration
         middlewares = get_context_middleware()
 
-        # Override para testes
+        # Override for tests
         middlewares = get_context_middleware(strategy="trim", trim_keep_turns=3)
     """
     middlewares: list[Any] = []

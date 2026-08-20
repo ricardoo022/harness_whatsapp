@@ -1,1 +1,1 @@
-"""Servidor HTTP FastAPI para webhooks e administração."""
+"""FastAPI HTTP server for webhooks and administration."""

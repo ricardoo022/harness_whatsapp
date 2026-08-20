@@ -1,39 +1,39 @@
-# Arquitetura
+# Architecture
 
-Este projeto ensina agentes por uma perspectiva de **sistemas**.
-O agente é só uma parte da solução. O valor real está no fluxo completo:
-entrada confiável, processamento assíncrono, persistência, recuperação de falhas e inspeção operacional.
+This project teaches agents from a **systems** perspective.
+The agent is just one part of the solution. The real value is in the full flow:
+reliable ingestion, asynchronous processing, persistence, failure recovery, and operational inspection.
 
-## Estado Atual (Fase 2 concluída)
+## Current State (Phase 2 complete)
 
-Implementado:
-- API FastAPI com webhook Twilio assíncrono (`POST /webhook/twilio`)
-- fila em PostgreSQL (`message_queue`) com debounce e lease
-- worker assíncrono consumindo fila com `FOR UPDATE SKIP LOCKED`
-- execução de agentes via loader dinâmico
-- checkpointer PostgreSQL (contexto por `thread_id`)
-- store semântico PostgreSQL (memória por `user_id`)
-- middleware de contexto (`trim`, `summarize`, `none`)
-- memória semântica orientada a tools (`save_memory` e `read_memory`)
-- processamento de mídia (imagem e áudio) via OpenRouter
-- retry com backoff progressivo e status de falha
-- APIs administrativas para inspeção
+Implemented:
+- FastAPI API with an asynchronous Twilio webhook (`POST /webhook/twilio`)
+- PostgreSQL queue (`message_queue`) with debounce and lease
+- asynchronous worker consuming the queue with `FOR UPDATE SKIP LOCKED`
+- agent execution via a dynamic loader
+- PostgreSQL checkpointer (context per `thread_id`)
+- PostgreSQL semantic store (memory per `user_id`)
+- context middleware (`trim`, `summarize`, `none`)
+- tool-driven semantic memory (`save_memory` and `read_memory`)
+- media processing (image and audio) via OpenRouter
+- retry with progressive backoff and failure status
+- administrative APIs for inspection
 
-Fora do escopo da Fase 2:
-- envio de resposta via API Twilio no worker
-- validação criptográfica completa da assinatura Twilio
-- frontend/admin panel neste repositório
+Out of scope for Phase 2:
+- sending the response via the Twilio API from the worker
+- full cryptographic validation of the Twilio signature
+- frontend/admin panel in this repository
 
-## Visão de Componentes
+## Component Overview
 
-![Arquitetura](architecture.png)
+![Architecture](architecture.png)
 
 ```text
 [Twilio/WhatsApp]
       |
       v
-[API FastAPI]
-  - valida entrada
+[FastAPI API]
+  - validates input
   - rate limit
   - enqueue/debounce
       |
@@ -42,61 +42,61 @@ Fora do escopo da Fase 2:
   - message_queue
   - conversations
   - checkpoints (langgraph)
-  - store semântico (langgraph)
+  - semantic store (langgraph)
       |
       v
 [Worker]
-  - claim com lease
-  - processa mídia
-  - invoca agente
-  - marca done/failed
+  - claim with lease
+  - processes media
+  - invokes the agent
+  - marks done/failed
 ```
 
-## Fronteiras e Contratos
+## Boundaries and Contracts
 
 ### API (`src/whatsapp_langchain/server/`)
 
-Responsabilidades:
-- aceitar webhook Twilio
-- responder rápido com TwiML vazio
-- não executar agente inline
-- enfileirar payload normalizado
+Responsibilities:
+- accept the Twilio webhook
+- respond quickly with empty TwiML
+- never run the agent inline
+- enqueue the normalized payload
 
-Contratos relevantes:
+Relevant contracts:
 - `agent` via query string
-- payload form-encoded Twilio (`From`, `To`, `Body`, `NumMedia`, etc)
+- Twilio form-encoded payload (`From`, `To`, `Body`, `NumMedia`, etc)
 - `thread_id = "{phone}:{agent}"`
 
 ### Worker (`src/whatsapp_langchain/worker/`)
 
-Responsabilidades:
-- fazer polling da fila
-- processar mídia se existir
-- carregar agente com checkpointer/store compartilhados (abertos no boot)
-- invocar grafo com `thread_id` e `user_id`
-- persistir sucesso/falha
+Responsibilities:
+- poll the queue
+- process media if present
+- load the agent with a shared checkpointer/store (opened at boot)
+- invoke the graph with `thread_id` and `user_id`
+- persist success/failure
 
-Contrato de execução do agente:
-- `thread_id`: memória de conversa (checkpointer)
-- `user_id`: memória cross-thread (store semântico), derivado do telefone do webhook Twilio
+Agent execution contract:
+- `thread_id`: conversation memory (checkpointer)
+- `user_id`: cross-thread memory (semantic store), derived from the Twilio webhook's phone number
 
 ### Shared (`src/whatsapp_langchain/shared/`)
 
-Responsabilidades:
-- configurações tipadas (`Settings`)
-- pool/migrações
-- operações de fila
-- modelos Pydantic
-- logging estruturado
-- factory de LLM com rate limiter
+Responsibilities:
+- typed settings (`Settings`)
+- pool/migrations
+- queue operations
+- Pydantic models
+- structured logging
+- LLM factory with rate limiter
 
-## Modelo de Dados
+## Data Model
 
 ### `message_queue`
 
-Estado da mensagem e ciclo operacional.
+Message state and operational lifecycle.
 
-Fluxo de status:
+Status flow:
 
 ```text
 queued -> processing -> done
@@ -104,92 +104,92 @@ queued -> processing -> done
                     -> failed
 ```
 
-Campos importantes:
-- `process_after`: debounce e atraso de retry
-- `lease_until`: lock temporal para worker
-- `attempts` / `max_attempts`: governança de retry
-- `response` / `error`: auditoria de resultado
+Important fields:
+- `process_after`: debounce and retry delay
+- `lease_until`: temporal lock for the worker
+- `attempts` / `max_attempts`: retry governance
+- `response` / `error`: result audit trail
 
 ### `conversations`
 
-Tabela agregada para consultas administrativas.
-- chave lógica: `(phone_number, agent_id)`
-- atualizada por `upsert` a cada mensagem concluída
+Aggregated table for administrative queries.
+- logical key: `(phone_number, agent_id)`
+- updated via `upsert` on every completed message
 
-## Fluxo End-to-End
+## End-to-End Flow
 
-1. Usuário envia mensagem no WhatsApp.
-2. Twilio faz `POST /webhook/twilio?agent=<agent_id>`.
-3. API valida agente, aplica rate limit e chama `enqueue_or_buffer`.
-4. Debounce concatena mensagens rápidas do mesmo usuário/agente.
-5. Worker faz `claim_next` com lease.
-6. Worker monta `HumanMessage` (texto, imagem ou transcrição de áudio).
-7. Worker carrega agente com:
-   - `AsyncPostgresSaver` (checkpointer) aberto no startup do worker
-   - `AsyncPostgresStore` + embeddings (quando memória habilitada), também aberto no startup
-8. Agente executa e retorna resposta.
-9. Worker persiste resultado (`mark_done`) e atualiza `conversations`.
-10. Em erro, `mark_failed` decide retry com backoff ou falha final.
+1. User sends a message on WhatsApp.
+2. Twilio makes a `POST /webhook/twilio?agent=<agent_id>` call.
+3. The API validates the agent, applies rate limiting, and calls `enqueue_or_buffer`.
+4. Debounce concatenates fast messages from the same user/agent.
+5. The Worker runs `claim_next` with a lease.
+6. The Worker builds a `HumanMessage` (text, image, or audio transcription).
+7. The Worker loads the agent with:
+   - `AsyncPostgresSaver` (checkpointer) opened at worker startup
+   - `AsyncPostgresStore` + embeddings (when memory is enabled), also opened at startup
+8. The agent runs and returns a response.
+9. The Worker persists the result (`mark_done`) and updates `conversations`.
+10. On error, `mark_failed` decides between a backoff retry or a final failure.
 
-## Contexto e Memória
+## Context and Memory
 
-### Contexto por thread (checkpointer)
+### Per-thread context (checkpointer)
 
-Persistência de mensagens de uma conversa específica (`thread_id`).
+Persists the messages of a specific conversation (`thread_id`).
 
-### Memória semântica por usuário (store)
+### Per-user semantic memory (store)
 
 - namespace: `(user_id, "memories")`
-- `save_memory` grava fatos relevantes
-- `read_memory` recupera memórias por similaridade quando o agente precisar
-- `user_id` no runtime vem de `phone_number` (payload Twilio)
-- não usamos escopo `tenant_user`/`tenant_shared` neste projeto
+- `save_memory` writes relevant facts
+- `read_memory` retrieves memories by similarity when the agent needs them
+- `user_id` in the runtime comes from `phone_number` (Twilio payload)
+- we don't use the `tenant_user`/`tenant_shared` scope in this project
 
-Isso separa duas necessidades diferentes:
-- continuidade da conversa atual
-- conhecimento durável sobre o usuário
+This separates two different needs:
+- continuity of the current conversation
+- durable knowledge about the user
 
-## Controles Operacionais
+## Operational Controls
 
 ### Debounce
 
-Agrupa mensagens enviadas em sequência curta (`MESSAGE_BUFFER_SECONDS`) para reduzir custo e ruído.
+Groups messages sent in quick succession (`MESSAGE_BUFFER_SECONDS`) to reduce cost and noise.
 
-### Retry com backoff
+### Retry with backoff
 
-`mark_failed` aplica `backoff_seconds = attempts * 5` enquanto houver tentativas.
+`mark_failed` applies `backoff_seconds = attempts * 5` while attempts remain.
 
 ### Rate limits
 
-- API: limite por telefone/hora (in-memory)
-- LLM: token bucket por processo (`InMemoryRateLimiter`)
+- API: limit per phone/hour (in-memory)
+- LLM: token bucket per process (`InMemoryRateLimiter`)
 
-### Observabilidade
+### Observability
 
-Logs estruturados com `structlog` em todos os componentes.
+Structured logs with `structlog` across all components.
 
-## Endpoints Disponíveis
+## Available Endpoints
 
 - `GET /health`
 - `POST /webhook/twilio?agent=<id>`
-- `POST /webhook/sync?agent=<id>` (educacional)
+- `POST /webhook/sync?agent=<id>` (educational)
 - `GET /api/agents`
 - `GET /api/chats`
 - `GET /api/chats/{phone_number}`
 - `GET /api/metrics`
 
-## Decisões Arquiteturais (didáticas)
+## Architectural Decisions (didactic)
 
-- PostgreSQL como fila: reduz moving parts no início.
-- API e Worker separados: isola latência da IA da borda HTTP.
-- Loader dinâmico de agentes: facilita catálogo e extensibilidade.
-- Config centralizada: evita divergência de comportamento por módulo.
-- Middleware explícito: torna política de contexto auditável.
-- Memória por tools explícitas: separa contexto transiente (middleware) de memória durável (store).
+- PostgreSQL as the queue: reduces moving parts early on.
+- API and Worker separated: isolates AI latency from the HTTP edge.
+- Dynamic agent loader: makes the catalog extensible and easy to browse.
+- Centralized config: avoids behavior drift across modules.
+- Explicit middleware: makes context policy auditable.
+- Memory via explicit tools: separates transient context (middleware) from durable memory (store).
 
-## Próximos passos de arquitetura
+## Next architectural steps
 
-- integrar envio de saída via Twilio no worker
-- validação real da assinatura Twilio com SDK oficial
-- endurecimento para multi-instância (rate limit distribuído)
-- camada de frontend/admin externa a este pacote
+- integrate outbound sending via Twilio in the worker
+- real Twilio signature validation with the official SDK
+- hardening for multi-instance (distributed rate limit)
+- frontend/admin layer external to this package

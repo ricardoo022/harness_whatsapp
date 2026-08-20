@@ -1,9 +1,9 @@
-"""Agente rhawk_assistant - assistente da comunidade Top Hawks.
+"""rhawk_assistant agent - Top Hawks community assistant.
 
-Este é o agente padrão do projeto, usado como exemplo e template
-para criar novos agentes.
+This is the project's default agent, used as an example and template
+for creating new agents.
 
-Uso:
+Usage:
     from whatsapp_langchain.agents.catalog.rhawk_assistant import build_graph
 
     agent = build_graph()

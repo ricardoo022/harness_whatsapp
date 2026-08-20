@@ -1,9 +1,9 @@
-"""Helpers compartilhados para testes de integração E2E.
+"""Shared helpers for E2E integration tests.
 
-Funções utilitárias para interagir com o banco, enviar webhooks,
-e aguardar estados terminais durante os testes.
+Utility functions to interact with the database, send webhooks,
+and wait for terminal states during tests.
 
-Pré-requisito: stack Docker rodando (make up).
+Prerequisite: Docker stack running (make up).
 """
 
 from __future__ import annotations
@@ -20,27 +20,27 @@ API_BASE_URL = "http://localhost:8000"
 
 
 def get_db_url() -> str:
-    """Retorna URL de conexão ao banco de dados."""
+    """Returns the database connection URL."""
     return os.getenv("DATABASE_URL", DEFAULT_DB_URL)
 
 
 def unique_phone(ddd: str = "99") -> str:
-    """Gera número de telefone único para isolamento entre testes."""
+    """Generates a unique phone number for test isolation."""
     return f"+55{ddd}{uuid.uuid4().int % 10**8:08d}"
 
 
 def unique_sid(prefix: str = "SM") -> str:
-    """Gera MessageSid único no formato do Twilio."""
+    """Generates a unique MessageSid in Twilio's format."""
     return f"{prefix}{uuid.uuid4().hex[:12]}"
 
 
 # ---------------------------------------------------------------------------
-# Consultas ao banco
+# Database queries
 # ---------------------------------------------------------------------------
 
 
 def query_message_status(db_url: str, message_sid: str) -> tuple | None:
-    """Busca status, response, error e media_type de uma mensagem pelo SID."""
+    """Fetches status, response, error, and media_type of a message by SID."""
     with psycopg.connect(db_url) as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -57,7 +57,7 @@ def query_message_status(db_url: str, message_sid: str) -> tuple | None:
 
 
 def query_conversation(db_url: str, phone_number: str, agent_id: str) -> tuple | None:
-    """Busca dados da conversa: message_count, last_message, thread_id."""
+    """Fetches conversation data: message_count, last_message, thread_id."""
     with psycopg.connect(db_url) as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -77,7 +77,7 @@ def count_queue_entries(
     agent_id: str,
     status: str | None = None,
 ) -> int:
-    """Conta entradas na fila para um phone+agent, opcionalmente filtrado por status."""
+    """Counts queue entries for a phone+agent, optionally filtered by status."""
     with psycopg.connect(db_url) as conn:
         with conn.cursor() as cur:
             if status:
@@ -103,7 +103,7 @@ def count_queue_entries(
 
 
 def query_queue_entry(db_url: str, phone_number: str, agent_id: str) -> tuple | None:
-    """Busca a entrada mais recente da fila: id, incoming_message, status, response."""
+    """Fetches the most recent queue entry: id, incoming_message, status, response."""
     with psycopg.connect(db_url) as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -122,7 +122,7 @@ def query_queue_entry(db_url: str, phone_number: str, agent_id: str) -> tuple | 
 def memory_count_for_user(
     db_url: str, user_id: str, contains: str | None = None
 ) -> int:
-    """Conta memórias no store para um usuário, opcionalmente com filtro de conteúdo."""
+    """Counts memories in the store for a user, optionally filtered by content."""
     with psycopg.connect(db_url) as conn:
         with conn.cursor() as cur:
             if contains:
@@ -149,7 +149,7 @@ def memory_count_for_user(
 
 
 def clear_thread_checkpoints(db_url: str, thread_id: str) -> None:
-    """Remove histórico da thread para forçar recall via store."""
+    """Removes the thread's history to force recall via the store."""
     with psycopg.connect(db_url) as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -164,7 +164,7 @@ def clear_thread_checkpoints(db_url: str, thread_id: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Waits com polling
+# Polling waits
 # ---------------------------------------------------------------------------
 
 
@@ -173,14 +173,16 @@ def wait_terminal_status(
     message_sid: str,
     timeout_seconds: int = 90,
 ) -> tuple:
-    """Aguarda mensagem atingir status terminal (done/failed) via polling."""
+    """Waits for a message to reach a terminal status (done/failed) via polling."""
     deadline = time.time() + timeout_seconds
     while time.time() < deadline:
         row = query_message_status(db_url, message_sid)
         if row and row[0] in {"done", "failed"}:
             return row
         time.sleep(1)
-    raise AssertionError(f"Mensagem {message_sid} não finalizou em {timeout_seconds}s")
+    raise AssertionError(
+        f"Message {message_sid} did not finish within {timeout_seconds}s"
+    )
 
 
 def wait_memory_saved(
@@ -189,15 +191,13 @@ def wait_memory_saved(
     contains: str,
     timeout_seconds: int = 60,
 ) -> None:
-    """Aguarda memória ser salva no store com conteúdo específico."""
+    """Waits for a memory with specific content to be saved to the store."""
     deadline = time.time() + timeout_seconds
     while time.time() < deadline:
         if memory_count_for_user(db_url, user_id, contains=contains) > 0:
             return
         time.sleep(1)
-    raise AssertionError(
-        f"Memória com conteúdo '{contains}' não foi encontrada para {user_id}"
-    )
+    raise AssertionError(f"Memory containing '{contains}' was not found for {user_id}")
 
 
 def wait_conversation_count(
@@ -207,7 +207,7 @@ def wait_conversation_count(
     expected_count: int,
     timeout_seconds: int = 90,
 ) -> tuple:
-    """Aguarda conversations.message_count atingir o valor esperado."""
+    """Waits for conversations.message_count to reach the expected value."""
     deadline = time.time() + timeout_seconds
     while time.time() < deadline:
         row = query_conversation(db_url, phone_number, agent_id)
@@ -215,8 +215,8 @@ def wait_conversation_count(
             return row
         time.sleep(1)
     raise AssertionError(
-        f"Conversa de {phone_number} não atingiu {expected_count} mensagens "
-        f"em {timeout_seconds}s"
+        f"Conversation for {phone_number} did not reach {expected_count} messages "
+        f"within {timeout_seconds}s"
     )
 
 
@@ -226,7 +226,7 @@ def wait_queue_done(
     agent_id: str,
     timeout_seconds: int = 90,
 ) -> None:
-    """Aguarda mensagens na fila de um phone+agent saírem de queued/processing."""
+    """Waits for a phone+agent's queued messages to leave queued/processing."""
     deadline = time.time() + timeout_seconds
     while time.time() < deadline:
         pending = count_queue_entries(db_url, phone_number, agent_id, status="queued")
@@ -236,11 +236,13 @@ def wait_queue_done(
         if pending == 0 and processing == 0:
             return
         time.sleep(1)
-    raise AssertionError(f"Fila de {phone_number} não esvaziou em {timeout_seconds}s")
+    raise AssertionError(
+        f"Queue for {phone_number} did not drain within {timeout_seconds}s"
+    )
 
 
 # ---------------------------------------------------------------------------
-# Envio de webhooks
+# Sending webhooks
 # ---------------------------------------------------------------------------
 
 
@@ -251,7 +253,7 @@ def send_webhook(
     message_sid: str | None = None,
     timeout: int = 10,
 ) -> httpx.Response:
-    """Envia POST para /webhook/twilio simulando mensagem do Twilio."""
+    """Sends a POST to /webhook/twilio simulating a Twilio message."""
     sid = message_sid or unique_sid()
     return httpx.post(
         f"{API_BASE_URL}/webhook/twilio?agent={agent}",
@@ -273,9 +275,9 @@ def send_webhook_and_wait(
     agent: str = "waitlist_negotiator",
     timeout_seconds: int = 90,
 ) -> tuple[str, tuple]:
-    """Envia webhook e aguarda status terminal. Retorna (sid, row)."""
+    """Sends a webhook and waits for a terminal status. Returns (sid, row)."""
     sid = unique_sid()
     response = send_webhook(phone, body, agent=agent, message_sid=sid)
-    assert response.status_code == 200, f"Webhook retornou {response.status_code}"
+    assert response.status_code == 200, f"Webhook returned {response.status_code}"
     row = wait_terminal_status(db_url, sid, timeout_seconds=timeout_seconds)
     return sid, row

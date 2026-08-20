@@ -1,1 +1,1 @@
-"""Rotas do servidor HTTP."""
+"""HTTP server routes."""

@@ -1,9 +1,9 @@
-"""Entry point do Worker — loop de processamento de mensagens.
+"""Worker entry point — message processing loop.
 
-Inicia o Worker que consome mensagens da fila PostgreSQL em loop.
-Cada mensagem é processada pelo agente configurado.
+Starts the Worker that consumes messages from the PostgreSQL queue in a
+loop. Each message is processed by the configured agent.
 
-Uso:
+Usage:
     python -m whatsapp_langchain.worker.main
 """
 
@@ -27,12 +27,12 @@ logger = structlog.get_logger()
 
 
 async def main() -> None:
-    """Loop principal do Worker.
+    """Worker's main loop.
 
-    1. Configura logging e banco de dados
-    2. Aplica migrações pendentes
-    3. Entra em loop infinito buscando mensagens na fila
-    4. Processa cada mensagem com o agente apropriado
+    1. Configures logging and the database
+    2. Applies pending migrations
+    3. Enters an infinite loop fetching messages from the queue
+    4. Processes each message with the appropriate agent
     """
     setup_logging(log_level=settings.log_level, json_output=settings.log_json)
     logger.info("worker_starting")

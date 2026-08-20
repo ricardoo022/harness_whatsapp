@@ -1,4 +1,4 @@
-"""Testes para tools de memória semântica."""
+"""Tests for the semantic memory tools."""
 
 import asyncio
 from unittest.mock import AsyncMock, MagicMock
@@ -25,7 +25,7 @@ def _memory_item(value):
 
 
 class TestSaveMemoryTool:
-    """Testes para a tool save_memory."""
+    """Tests for the save_memory tool."""
 
     def test_tool_has_correct_name(self):
         assert save_memory.name == "save_memory"
@@ -42,6 +42,7 @@ class TestSaveMemoryTool:
             save_memory_fn("Usuário prefere Python", runtime=runtime, store=store)
         )
 
+        # Asserting against the tool's real (Portuguese) return string.
         assert "sucesso" in result.lower()
         store.aput.assert_called_once()
         namespace = store.aput.call_args[0][0]
@@ -63,7 +64,7 @@ class TestSaveMemoryTool:
 
 
 class TestReadMemoryTool:
-    """Testes para a tool read_memory."""
+    """Tests for the read_memory tool."""
 
     def test_tool_has_correct_name(self):
         assert read_memory.name == "read_memory"

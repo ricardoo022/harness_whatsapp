@@ -1,106 +1,106 @@
 .PHONY: help dev setup db migrate api worker frontend up down reset logs lint format format-check fix typecheck check ci test test-x test-v test-media test-demo test-demo-up test-flows clean
 
-# Cores para output
+# Output colors
 CYAN := \033[36m
 RESET := \033[0m
 
-##@ Geral
-help: ## Mostra esta mensagem de ajuda
-	@awk 'BEGIN {FS = ":.*##"; printf "\nUso:\n  make $(CYAN)<comando>$(RESET)\n"} /^[a-zA-Z_-]+:.*?##/ { printf "  $(CYAN)%-15s$(RESET) %s\n", $$1, $$2 } /^##@/ { printf "\n%s\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
+##@ General
+help: ## Shows this help message
+	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make $(CYAN)<command>$(RESET)\n"} /^[a-zA-Z_-]+:.*?##/ { printf "  $(CYAN)%-15s$(RESET) %s\n", $$1, $$2 } /^##@/ { printf "\n%s\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
 
 ##@ Setup
-setup: ## Cria .venv e instala dependências
+setup: ## Creates .venv and installs dependencies
 	uv venv
 	uv pip install -e ".[dev]"
 
-##@ Desenvolvimento
-dev: ## Inicia LangGraph Studio (desenvolvimento de agentes)
+##@ Development
+dev: ## Starts LangGraph Studio (agent development)
 	uv run langgraph dev
 
-db: ## Inicia apenas o PostgreSQL (com pgvector)
+db: ## Starts only PostgreSQL (with pgvector)
 	docker compose up -d db
 
-migrate: ## Aplica migrações pendentes no banco
+migrate: ## Applies pending database migrations
 	uv run python db/migrate.py
 
-api: ## Roda a API localmente (fora do Docker)
+api: ## Runs the API locally (outside Docker)
 	uv run uvicorn whatsapp_langchain.server.main:app --reload --port 8000
 
-worker: ## Roda o Worker localmente (fora do Docker)
+worker: ## Runs the Worker locally (outside Docker)
 	uv run python -m whatsapp_langchain.worker.main
 
-frontend: ## Roda o Admin Panel (Next.js)
+frontend: ## Runs the Admin Panel (Next.js)
 	cd frontend && npm run dev
 
 ##@ Docker
-up: ## Inicia todos os serviços (API + Worker + DB)
+up: ## Starts all services (API + Worker + DB)
 	docker compose up -d
 
-down: ## Para todos os serviços
+down: ## Stops all services
 	docker compose down
 
-reset: ## Reseta stack Docker (remove containers/rede/volumes e sobe com build limpo)
+reset: ## Resets the Docker stack (removes containers/network/volumes and rebuilds)
 	docker compose down -v --remove-orphans
 	docker compose up -d --build
 	docker compose ps
 
-logs: ## Mostra logs de todos os serviços
+logs: ## Shows logs for all services
 	docker compose logs -f
 
-##@ Qualidade de Código
-# Estes comandos verificam estilo e tipos, NÃO lógica.
-# Para testar lógica, use: make test
+##@ Code Quality
+# These commands check style and types, NOT logic.
+# To test logic, use: make test
 #
-# Fluxo típico:
-#   make fix && make format   # Corrige e formata
-#   make check                # Verifica se está tudo ok
+# Typical flow:
+#   make fix && make format   # Fix and format
+#   make check                # Verify everything is ok
 #   git commit
 
-lint: ## Encontra problemas (imports, sintaxe) — não altera arquivos
+lint: ## Finds problems (imports, syntax) — doesn't modify files
 	uv run ruff check .
 
-format: ## Formata código — ALTERA arquivos
+format: ## Formats code — MODIFIES files
 	uv run ruff format .
 
-format-check: ## Verifica se está formatado — não altera (para CI)
+format-check: ## Checks whether formatted — doesn't modify (for CI)
 	uv run ruff format --check .
 
-fix: ## Corrige problemas automaticamente — ALTERA arquivos
+fix: ## Automatically fixes problems — MODIFIES files
 	uv run ruff check --fix .
 
-typecheck: ## Verifica tipos estáticos (pyright) — não altera arquivos
+typecheck: ## Checks static types (pyright) — doesn't modify files
 	uv run pyright src/
 
-check: ## Verifica tudo (lint + format + types) — não altera arquivos
+check: ## Checks everything (lint + format + types) — doesn't modify files
 	uv run ruff check . && uv run ruff format --check . && uv run pyright src/
 
-ci: ## CI/CD: verifica tudo + roda testes — não altera arquivos
+ci: ## CI/CD: checks everything + runs tests — doesn't modify files
 	uv run ruff check . && uv run ruff format --check . && uv run pyright src/ && uv run pytest -m "not docker_demo"
 
-##@ Testes
-test: ## Roda todos os testes
+##@ Tests
+test: ## Runs all tests
 	uv run pytest -m "not docker_demo"
 
-test-x: ## Roda testes, para no primeiro erro
+test-x: ## Runs tests, stops at the first failure
 	uv run pytest -x -m "not docker_demo"
 
-test-v: ## Roda testes com output verboso
+test-v: ## Runs tests with verbose output
 	uv run pytest -v -m "not docker_demo"
 
-test-media: ## Roda testes de mídia real (requer OPENROUTER_API_KEY)
+test-media: ## Runs real media tests (requires OPENROUTER_API_KEY)
 	uv run pytest tests/integration/test_media_real.py -v -s
 
-test-demo: ## Roda testes demonstrativos (requer stack Docker rodando)
+test-demo: ## Runs demo tests (requires the Docker stack running)
 	uv run pytest -m docker_demo -v
 
-test-demo-up: ## Sobe stack Docker e roda testes demonstrativos
+test-demo-up: ## Brings up the Docker stack and runs demo tests
 	docker compose up -d --build
 	uv run pytest -m docker_demo -v
 
-test-flows: ## Roda testes de fluxo realista (requer stack Docker)
+test-flows: ## Runs realistic-flow tests (requires the Docker stack)
 	uv run pytest tests/integration/test_realistic_flows.py -v -s
 
-##@ Limpeza
-clean: ## Remove arquivos de cache do Python
+##@ Cleanup
+clean: ## Removes Python cache files
 	find . -type d -name __pycache__ -exec rm -rf {} +
 	find . -type f -name "*.pyc" -delete

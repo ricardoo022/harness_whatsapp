@@ -1,4 +1,4 @@
-"""Testes de validação dos modelos Pydantic."""
+"""Validation tests for the Pydantic models."""
 
 import pytest
 from pydantic import ValidationError
@@ -12,10 +12,10 @@ from whatsapp_langchain.shared.models import (
 
 
 class TestMessageStatus:
-    """Testes do enum MessageStatus."""
+    """Tests for the MessageStatus enum."""
 
     def test_status_values(self):
-        """Verifica que todos os status esperados existem."""
+        """Verifies that all expected statuses exist."""
         assert MessageStatus.QUEUED == "queued"
         assert MessageStatus.PROCESSING == "processing"
         assert MessageStatus.DONE == "done"
@@ -23,10 +23,10 @@ class TestMessageStatus:
 
 
 class TestMessageQueue:
-    """Testes do modelo MessageQueue."""
+    """Tests for the MessageQueue model."""
 
     def test_minimal_message(self):
-        """Cria mensagem com campos mínimos obrigatórios."""
+        """Creates a message with the minimal required fields."""
         msg = MessageQueue(
             id=1,
             phone_number="+5511999999999",
@@ -40,7 +40,7 @@ class TestMessageQueue:
         assert msg.media_url is None
 
     def test_message_with_media(self):
-        """Cria mensagem com mídia anexada."""
+        """Creates a message with attached media."""
         msg = MessageQueue(
             id=1,
             phone_number="+5511999999999",
@@ -54,22 +54,22 @@ class TestMessageQueue:
         assert msg.media_type == "image/jpeg"
 
     def test_message_missing_required_field(self):
-        """Falha se campo obrigatório está ausente."""
+        """Fails if a required field is missing."""
         with pytest.raises(ValidationError):
             MessageQueue(
                 id=1,
                 phone_number="+5511999999999",
-                # agent_id ausente
+                # agent_id missing
                 thread_id="test",
                 incoming_message="Olá!",
             )
 
 
 class TestTwilioWebhookPayload:
-    """Testes do modelo TwilioWebhookPayload."""
+    """Tests for the TwilioWebhookPayload model."""
 
     def test_full_payload(self):
-        """Payload completo do Twilio."""
+        """Full Twilio payload."""
         payload = TwilioWebhookPayload(
             MessageSid="SM123",
             From="whatsapp:+5511999999999",
@@ -81,7 +81,7 @@ class TestTwilioWebhookPayload:
         assert payload.Body == "Olá, tudo bem?"
 
     def test_payload_with_media(self):
-        """Payload com mídia anexada."""
+        """Payload with attached media."""
         payload = TwilioWebhookPayload(
             MessageSid="SM456",
             From="whatsapp:+5511999999999",
@@ -95,7 +95,7 @@ class TestTwilioWebhookPayload:
         assert payload.MediaContentType0 == "image/jpeg"
 
     def test_payload_defaults(self):
-        """Campos opcionais têm defaults corretos."""
+        """Optional fields have correct defaults."""
         payload = TwilioWebhookPayload(
             MessageSid="SM789",
             From="whatsapp:+5511999999999",
@@ -107,15 +107,15 @@ class TestTwilioWebhookPayload:
 
 
 class TestEnqueueResult:
-    """Testes do modelo EnqueueResult."""
+    """Tests for the EnqueueResult model."""
 
     def test_new_message(self):
-        """Resultado de nova mensagem na fila."""
+        """Result for a new message in the queue."""
         result = EnqueueResult(message_id=42)
         assert result.message_id == 42
         assert result.is_buffered is False
 
     def test_buffered_message(self):
-        """Resultado de mensagem agrupada (debounce)."""
+        """Result for a merged (debounce) message."""
         result = EnqueueResult(message_id=42, is_buffered=True)
         assert result.is_buffered is True

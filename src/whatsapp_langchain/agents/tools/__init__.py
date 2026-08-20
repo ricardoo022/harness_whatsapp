@@ -1,4 +1,4 @@
-"""Ferramentas reutilizáveis para agentes LangGraph."""
+"""Reusable tools for LangGraph agents."""
 
 from whatsapp_langchain.agents.tools.memory import read_memory, save_memory
 

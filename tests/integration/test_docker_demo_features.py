@@ -1,12 +1,18 @@
-"""Testes demonstrativos E2E com stack Docker.
+"""E2E demo tests running against the Docker stack.
 
-Estes cenários são focados em demonstração de funcionalidades para aula:
-- webhook com imagem
-- webhook com áudio
-- memória semântica no Postgres Store
+These scenarios focus on demonstrating features for class:
+- webhook with an image
+- webhook with audio
+- semantic memory in the Postgres Store
 
-Pré-requisito:
+Prerequisite:
     docker compose up -d --build
+
+Note: the message bodies sent to the webhook below (instructing the
+agent to describe an image, transcribe audio, or use save_memory/
+read_memory) are intentionally left in Portuguese — they go through the
+real end-to-end pipeline and talk to the real waitlist_negotiator agent,
+which only speaks Portuguese to end users (see its SYSTEM_PROMPT).
 """
 
 from __future__ import annotations
@@ -46,7 +52,7 @@ read_memory_fn = read_memory.coroutine
 
 
 def _make_tool_runtime(user_id: str) -> MagicMock:
-    """Cria runtime fake no formato do webhook (configurable.user_id)."""
+    """Creates a fake runtime in the webhook's shape (configurable.user_id)."""
     runtime = MagicMock()
     runtime.config = {
         "configurable": {
@@ -59,13 +65,13 @@ def _make_tool_runtime(user_id: str) -> MagicMock:
 
 @pytest.fixture(scope="module")
 def ensure_docker_stack() -> str:
-    """Valida pré-requisitos: API e DB acessíveis localmente."""
+    """Validates prerequisites: API and DB reachable locally."""
     try:
         response = httpx.get(f"{API_BASE_URL}/health", timeout=3)
         if response.status_code != 200:
-            pytest.skip("API não saudável. Rode: docker compose up -d --build")
+            pytest.skip("API not healthy. Run: docker compose up -d --build")
     except Exception:
-        pytest.skip("API não acessível. Rode: docker compose up -d --build")
+        pytest.skip("API not reachable. Run: docker compose up -d --build")
 
     db_url = get_db_url()
     try:
@@ -73,18 +79,18 @@ def ensure_docker_stack() -> str:
             with conn.cursor() as cur:
                 cur.execute("SELECT 1")
     except Exception:
-        pytest.skip("DB não acessível. Verifique docker compose e DATABASE_URL")
+        pytest.skip("DB not reachable. Check docker compose and DATABASE_URL")
 
     return db_url
 
 
 @pytest.fixture(scope="module")
 def media_server_urls() -> dict[str, str]:
-    """Sobe servidor HTTP local para mídia consumida pelo worker no container."""
+    """Starts a local HTTP server for media the worker consumes inside the container."""
     image_file = ASSETS_DIR / "sample.png"
     audio_file = ASSETS_DIR / "sample.ogg"
     if not image_file.exists() or not audio_file.exists():
-        pytest.skip("Assets de demo ausentes em tests/assets/")
+        pytest.skip("Demo assets missing under tests/assets/")
 
     class QuietHandler(SimpleHTTPRequestHandler):
         def log_message(self, format: str, *args) -> None:
@@ -110,7 +116,7 @@ def test_demo_webhook_image_e2e(
     ensure_docker_stack: str,
     media_server_urls: dict[str, str],
 ):
-    """Demonstra pipeline completo de imagem via webhook assíncrono."""
+    """Demonstrates the full image pipeline via the asynchronous webhook."""
     sid = f"SMIMG{uuid.uuid4().hex[:12]}"
     phone = f"+5511{uuid.uuid4().int % 10**8:08d}"
 
@@ -131,7 +137,7 @@ def test_demo_webhook_image_e2e(
 
     status, output, error, media_type = wait_terminal_status(ensure_docker_stack, sid)
     assert media_type == "image/png"
-    assert status == "done", f"Processamento de imagem falhou: {error}"
+    assert status == "done", f"Image processing failed: {error}"
     assert output and output.strip()
 
 
@@ -139,7 +145,7 @@ def test_demo_webhook_audio_e2e(
     ensure_docker_stack: str,
     media_server_urls: dict[str, str],
 ):
-    """Demonstra pipeline completo de áudio via webhook assíncrono."""
+    """Demonstrates the full audio pipeline via the asynchronous webhook."""
     sid = f"SMAUD{uuid.uuid4().hex[:12]}"
     phone = f"+5521{uuid.uuid4().int % 10**8:08d}"
 
@@ -160,20 +166,21 @@ def test_demo_webhook_audio_e2e(
 
     status, output, error, media_type = wait_terminal_status(ensure_docker_stack, sid)
     assert media_type == "audio/ogg"
-    assert status == "done", f"Processamento de áudio falhou: {error}"
+    assert status == "done", f"Audio processing failed: {error}"
     assert output and output.strip()
 
 
 @pytest.mark.asyncio
 async def test_demo_semantic_memory_roundtrip(ensure_docker_stack: str):
-    """Demonstra roundtrip de memória por usuário no Postgres Store.
+    """Demonstrates a per-user memory roundtrip in the Postgres Store.
 
-    O namespace segue o contrato do projeto: (user_id, "memories"),
-    onde user_id é o telefone (mesmo identificador vindo do payload Twilio).
+    The namespace follows the project's contract: (user_id, "memories"),
+    where user_id is the phone number (the same identifier that comes
+    from the Twilio payload).
     """
     api_key = settings.openrouter_api_key
     if not api_key:
-        pytest.skip("OPENROUTER_API_KEY não configurada")
+        pytest.skip("OPENROUTER_API_KEY not configured")
 
     embeddings = OpenAIEmbeddings(
         model=settings.embedding_model,
@@ -231,13 +238,13 @@ async def test_demo_semantic_memory_roundtrip(ensure_docker_stack: str):
 
 
 def test_demo_webhook_memory_recall_e2e(ensure_docker_stack: str):
-    """E2E via webhook: salva memória e recupera sem histórico de thread.
+    """E2E via webhook: saves a memory and recalls it with no thread history.
 
-    Fluxo:
-    1) Mensagem A força o agente a salvar um fato único no store.
-    2) Teste limpa checkpoints da thread para remover contexto conversacional.
-    3) Mensagem B pede recall explícito via read_memory.
-    4) Resposta final deve conter o fato salvo.
+    Flow:
+    1) Message A makes the agent save a unique fact to the store.
+    2) The test clears the thread's checkpoints to remove conversational context.
+    3) Message B asks for explicit recall via read_memory.
+    4) The final response should contain the saved fact.
     """
     phone = f"+5531{uuid.uuid4().int % 10**8:08d}"
     thread_id = f"{phone}:waitlist_negotiator"
@@ -262,12 +269,12 @@ def test_demo_webhook_memory_recall_e2e(ensure_docker_stack: str):
     assert save_response.status_code == 200
 
     status_a, output_a, error_a, _ = wait_terminal_status(ensure_docker_stack, sid_save)
-    assert status_a == "done", f"Falha ao salvar memória: {error_a}"
+    assert status_a == "done", f"Failed to save memory: {error_a}"
     assert output_a and output_a.strip()
 
     wait_memory_saved(ensure_docker_stack, phone, contains=token)
 
-    # Remove histórico da thread para impedir recuperação via checkpointer.
+    # Clears the thread's history to prevent recovery via the checkpointer.
     clear_thread_checkpoints(ensure_docker_stack, thread_id)
 
     sid_recall = f"SMMEM{uuid.uuid4().hex[:12]}"
@@ -291,6 +298,6 @@ def test_demo_webhook_memory_recall_e2e(ensure_docker_stack: str):
         ensure_docker_stack,
         sid_recall,
     )
-    assert status_b == "done", f"Falha no recall de memória: {error_b}"
+    assert status_b == "done", f"Memory recall failed: {error_b}"
     assert output_b and output_b.strip()
     assert token.lower() in output_b.lower()

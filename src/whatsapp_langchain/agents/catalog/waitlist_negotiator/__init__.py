@@ -1,9 +1,9 @@
-"""Agente waitlist_negotiator - negocia um novo horário após um cancelamento.
+"""waitlist_negotiator agent - negotiates a new time after a cancellation.
 
-Agente que conversa com o cliente pelo WhatsApp para reagendar um horário
-cancelado, usando a agenda real do profissional no Cal.com.
+Agent that talks to the client over WhatsApp to reschedule a cancelled
+appointment, using the professional's real Cal.com calendar.
 
-Uso:
+Usage:
     from whatsapp_langchain.agents.catalog.waitlist_negotiator import build_graph
 
     agent = build_graph()

@@ -1,1 +1,1 @@
-"""Catálogo de agentes disponíveis."""
+"""Catalog of available agents."""

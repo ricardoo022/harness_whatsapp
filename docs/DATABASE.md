@@ -1,80 +1,81 @@
-# Banco de Dados
+# Database
 
-Este documento explica as tabelas do projeto e traz queries de inspeção
-para validação operacional (fila, conversa e memória semântica via tools).
+This document explains the project's tables and provides inspection
+queries for operational validation (queue, conversation, and semantic
+memory via tools).
 
-## Visão Geral
+## Overview
 
-O PostgreSQL guarda três blocos de dados:
+PostgreSQL holds three blocks of data:
 
-1. Tabelas de aplicação (`message_queue`, `conversations`, `_migrations`)
-2. Tabelas de checkpointer do LangGraph (`checkpoints`, `checkpoint_writes`, `checkpoint_blobs`, `checkpoint_migrations`)
-3. Tabelas de memória semântica (`store`, `store_vectors`, `store_migrations`, `vector_migrations`)
+1. Application tables (`message_queue`, `conversations`, `_migrations`)
+2. LangGraph checkpointer tables (`checkpoints`, `checkpoint_writes`, `checkpoint_blobs`, `checkpoint_migrations`)
+3. Semantic memory tables (`store`, `store_vectors`, `store_migrations`, `vector_migrations`)
 
-## Tabelas de Aplicação
+## Application Tables
 
 ### `_migrations`
 
-Controle das migrações SQL locais (`db/migrations/*.sql`).
+Tracks local SQL migrations (`db/migrations/*.sql`).
 
 ### `message_queue`
 
-Fila operacional de mensagens.
+Operational message queue.
 
-Campos principais:
-- `message_id`: id externo (ex: Twilio MessageSid)
+Main fields:
+- `message_id`: external id (e.g. Twilio MessageSid)
 - `phone_number`, `agent_id`, `thread_id`
-- `incoming_message`: entrada original
+- `incoming_message`: original input
 - `media_url`, `media_type`
-- `normalized_input`: texto final enviado ao agente (quando houver)
+- `normalized_input`: final text sent to the agent (when present)
 - `media_processing_status`: `none | processed | disabled | failed | unsupported`
-- `media_processing_error`: erro de pré-processamento de mídia
+- `media_processing_error`: media preprocessing error
 - `status`: `queued | processing | done | failed`
 - `response`, `error`, `attempts`, `max_attempts`, `process_after`
 
 ### `conversations`
 
-Resumo por conversa (`phone_number + agent_id`) para o painel/admin.
+Per-conversation summary (`phone_number + agent_id`) for the admin panel.
 
-## Tabelas do LangGraph
+## LangGraph Tables
 
 ### `checkpoints`
 
-Snapshots do estado por `thread_id`.
+State snapshots per `thread_id`.
 
 ### `checkpoint_writes`
 
-Eventos incrementais por canal (inclui canal `messages`).
-O payload fica em `blob` (msgpack).
+Incremental events per channel (includes the `messages` channel).
+The payload lives in `blob` (msgpack).
 
 ### `checkpoint_blobs`
 
-Blobs auxiliares do checkpointer.
+Auxiliary checkpointer blobs.
 
 ### `checkpoint_migrations`
 
-Controle interno de schema do checkpointer.
+Internal checkpointer schema tracking.
 
-## Tabelas de Memória Semântica
+## Semantic Memory Tables
 
 ### `store`
 
-Memórias em JSON por namespace/prefix.
-Para este projeto, padrão:
+Memories in JSON, per namespace/prefix.
+For this project, the default is:
 - `prefix = "<user_id>.memories"`
-- sem namespaces de tenant (`tenant_user`/`tenant_shared`)
+- no tenant namespaces (`tenant_user`/`tenant_shared`)
 
 ### `store_vectors`
 
-Embeddings vetoriais da `store` (HNSW + `vector`).
+Vector embeddings for `store` (HNSW + `vector`).
 
-### `store_migrations` e `vector_migrations`
+### `store_migrations` and `vector_migrations`
 
-Controle interno de schema da store vetorial.
+Internal vector store schema tracking.
 
-## Queries Prontas
+## Ready-to-Use Queries
 
-### 1) Quais formatos de mídia chegaram
+### 1) Which media formats have come in
 
 ```sql
 SELECT media_type, COUNT(*) AS total
@@ -84,7 +85,7 @@ GROUP BY media_type
 ORDER BY total DESC;
 ```
 
-### 2) Histórico completo de uma conversa (fila + resposta)
+### 2) Full history of a conversation (queue + response)
 
 ```sql
 SELECT
@@ -106,7 +107,7 @@ WHERE phone_number = '+5511999999999'
 ORDER BY id DESC;
 ```
 
-### 3) Memórias salvas de um usuário
+### 3) A user's saved memories
 
 ```sql
 SELECT
@@ -119,7 +120,7 @@ WHERE prefix = '+5511999999999.memories'
 ORDER BY created_at DESC;
 ```
 
-### 4) Evidência de save no store (memória durável por usuário)
+### 4) Evidence of a save to the store (durable per-user memory)
 
 ```sql
 SELECT
@@ -133,7 +134,7 @@ ORDER BY updated_at DESC
 LIMIT 20;
 ```
 
-### 5) Evidência de recall no output (resposta final ao usuário)
+### 5) Evidence of recall in the output (final response to the user)
 
 ```sql
 SELECT
@@ -150,7 +151,7 @@ ORDER BY id DESC
 LIMIT 20;
 ```
 
-### 6) Inspeção técnica das mensagens persistidas no checkpoint
+### 6) Technical inspection of messages persisted in the checkpoint
 
 ```sql
 SELECT
@@ -166,7 +167,7 @@ ORDER BY checkpoint_id DESC
 LIMIT 20;
 ```
 
-### 7) Conversas mais recentes (visão painel)
+### 7) Most recent conversations (admin panel view)
 
 ```sql
 SELECT
@@ -181,10 +182,10 @@ ORDER BY last_message_at DESC
 LIMIT 50;
 ```
 
-## Observações
+## Notes
 
-- `conversations` mostra apenas resumo; não mostra detalhes de save/recall.
-- Save de memória é observado em `store` (`prefix = "<user_id>.memories"`).
-- Recall é observado no output final (`message_queue.response`) e nos logs do worker (`memory_read`).
-- `message_queue.status='done'` significa ciclo encerrado com resposta ao usuário,
-  inclusive respostas automáticas quando mídia está desabilitada ou falha.
+- `conversations` shows only a summary; it doesn't show save/recall details.
+- A memory save is observed in `store` (`prefix = "<user_id>.memories"`).
+- Recall is observed in the final output (`message_queue.response`) and in the worker's logs (`memory_read`).
+- `message_queue.status='done'` means the cycle ended with a response to the user,
+  including automatic responses when media is disabled or fails.

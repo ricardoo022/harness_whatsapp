@@ -1,8 +1,8 @@
-"""Factory de grafo para uso com `langgraph dev`.
+"""Graph factory for use with `langgraph dev`.
 
-O runtime do LangGraph injeta store/checkpointer automaticamente em dev e em
-deploy. Por isso, o entrypoint expõe uma factory compatível com `ServerRuntime`
-em vez de um `Pregel` já compilado com componentes customizados.
+The LangGraph runtime injects store/checkpointer automatically in dev and in
+deploy. That's why the entrypoint exposes a `ServerRuntime`-compatible
+factory instead of an already-compiled `Pregel` with custom components.
 """
 
 from __future__ import annotations
@@ -16,5 +16,5 @@ if TYPE_CHECKING:
 
 
 def graph(runtime: ServerRuntime):
-    """Constrói o agente usando a store provida pelo runtime do LangGraph."""
+    """Builds the agent using the store provided by the LangGraph runtime."""
     return build_graph(store=runtime.store)

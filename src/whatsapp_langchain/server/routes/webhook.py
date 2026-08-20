@@ -1,11 +1,12 @@
-"""Webhook do Twilio — processamento assíncrono via fila.
+"""Twilio webhook — asynchronous processing via queue.
 
-Recebe mensagens do Twilio, valida, aplica rate limit, e coloca na fila
-para processamento pelo Worker. Retorna 200 imediatamente (TwiML vazio).
+Receives messages from Twilio, validates, applies rate limiting, and puts
+them on the queue for the Worker to process. Returns 200 immediately
+(empty TwiML).
 
-Fluxo: Twilio -> POST /webhook/twilio -> Fila (PostgreSQL) -> Worker
+Flow: Twilio -> POST /webhook/twilio -> Queue (PostgreSQL) -> Worker
 
-Uso:
+Usage:
     curl -X POST ".../webhook/twilio?agent=waitlist_negotiator" \
          -d "MessageSid=SM123&From=whatsapp:+5511..."
 """
@@ -26,75 +27,76 @@ logger = structlog.get_logger()
 
 router = APIRouter(tags=["webhook"])
 
-# TwiML vazio — indica ao Twilio que recebemos a mensagem
+# Empty TwiML — tells Twilio we received the message
 EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>'
 
 
 @router.post("/webhook/twilio")
 async def webhook_twilio(
     agent: str = Query(
-        description="ID do agente para processar a mensagem",
+        description="ID of the agent to process the message",
     ),
     message_sid: str = Form(
         default="",
         alias="MessageSid",
-        description="ID da mensagem no Twilio (MessageSid).",
+        description="Message ID in Twilio (MessageSid).",
     ),
     from_number: str = Form(
         default="",
         alias="From",
-        description="Número remetente no formato whatsapp:+55...",
+        description="Sender number in whatsapp:+55... format",
     ),
     to_number_form: str = Form(
         default="",
         alias="To",
-        description="Número de destino no formato whatsapp:+...",
+        description="Destination number in whatsapp:+... format",
     ),
     body: str = Form(
         default="",
         alias="Body",
-        description="Texto da mensagem (pode ser vazio em mensagens de mídia).",
+        description="Message text (can be empty for media messages).",
     ),
     num_media_raw: str = Form(
         default="0",
         alias="NumMedia",
-        description="Quantidade de mídias anexadas.",
+        description="Number of attached media files.",
     ),
     media_url_form: str | None = Form(
         default=None,
         alias="MediaUrl0",
-        description="URL da primeira mídia (quando NumMedia > 0).",
+        description="URL of the first media file (when NumMedia > 0).",
     ),
     media_type_form: str | None = Form(
         default=None,
         alias="MediaContentType0",
-        description="MIME type da primeira mídia.",
+        description="MIME type of the first media file.",
     ),
     _signature: None = Depends(validate_twilio_signature),
 ) -> Response:
-    """Recebe webhook do Twilio e enfileira para processamento.
+    """Receives a Twilio webhook and enqueues it for processing.
 
-    O Worker vai consumir a mensagem da fila, executar o agente,
-    e salvar a resposta no banco. O envio via Twilio será na Fase 4.
+    The Worker will consume the message from the queue, run the agent,
+    and save the response to the database. Sending via Twilio will land
+    in Phase 4.
 
     Args:
-        agent: ID do agente (query param).
+        agent: Agent ID (query param).
 
     Returns:
-        TwiML vazio com status 200.
+        Empty TwiML with status 200.
     """
-    # Verifica se o agente existe
+    # Check whether the agent exists
     available_agents = list_agents()
     if agent not in available_agents:
         raise AgentNotFoundError(agent)
 
-    # Sanitização de campos do Twilio recebidos via x-www-form-urlencoded
+    # Sanitize Twilio fields received via x-www-form-urlencoded
     phone_number = (from_number or "").replace("whatsapp:", "")
     body = body or ""
     to_number = (to_number_form or "").replace("whatsapp:", "")
     message_sid = message_sid or ""
 
-    # Mídia (imagem, áudio)
+    # Media (image, audio)
     try:
         num_media = int(num_media_raw or "0")
     except ValueError:
@@ -107,7 +109,7 @@ async def webhook_twilio(
     # Rate limit
     await check_rate_limit(phone_number)
 
-    # Enfileira a mensagem
+    # Enqueue the message
     pool = await get_pool()
     result = await enqueue_or_buffer(
         pool=pool,

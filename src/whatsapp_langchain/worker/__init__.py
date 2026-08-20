@@ -1,1 +1,1 @@
-"""Worker de processamento de mensagens da fila."""
+"""Worker that processes messages from the queue."""

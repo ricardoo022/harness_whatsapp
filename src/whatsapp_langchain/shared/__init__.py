@@ -1,1 +1,1 @@
-"""Código compartilhado entre API, Worker e agentes."""
+"""Code shared between the API, Worker, and agents."""

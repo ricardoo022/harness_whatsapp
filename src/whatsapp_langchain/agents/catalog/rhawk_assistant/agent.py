@@ -1,21 +1,21 @@
-"""Agente rhawk_assistant - assistente da comunidade Top Hawks.
+"""rhawk_assistant agent - Top Hawks community assistant.
 
-Agente simples usando create_agent do LangChain 1.0.
-Usa middleware de contexto configurável (trim ou summarize)
-e memória semântica cross-thread via LangGraph Store.
+Simple agent using LangChain 1.0's create_agent.
+Uses configurable context middleware (trim or summarize)
+and cross-thread semantic memory via LangGraph Store.
 
-Este arquivo contém a factory `build_graph()`. Para langgraph dev,
-veja graph.py que exporta a variável `graph`.
+This file contains the `build_graph()` factory. For langgraph dev,
+see graph.py, which exports the `graph` variable.
 
-Configuração via .env:
-    OPENROUTER_API_KEY=sk-or-...       # API key do OpenRouter
-    OPENROUTER_MODEL=anthropic/...     # Modelo principal
+Configuration via .env:
+    OPENROUTER_API_KEY=sk-or-...       # OpenRouter API key
+    OPENROUTER_MODEL=anthropic/...     # Main model
     CONTEXT_STRATEGY=trim              # trim | summarize | none
-    TRIM_KEEP_TURNS=5                  # Turnos a manter (trim)
-    SUMMARIZE_TRIGGER_TOKENS=4000      # Tokens antes de sumarizar
-    SUMMARIZE_KEEP_MESSAGES=10         # Mensagens após sumarização
-    SUMMARIZE_MODEL=anthropic/...      # Modelo para sumarização
-    MEMORY_ENABLED=true                # Habilita memória semântica
+    TRIM_KEEP_TURNS=5                  # Turns to keep (trim)
+    SUMMARIZE_TRIGGER_TOKENS=4000      # Tokens before summarizing
+    SUMMARIZE_KEEP_MESSAGES=10         # Messages kept after summarization
+    SUMMARIZE_MODEL=anthropic/...      # Model used for summarization
+    MEMORY_ENABLED=true                # Enables semantic memory
 """
 
 from langchain.agents import create_agent
@@ -33,34 +33,34 @@ def build_graph(
     checkpointer: BaseCheckpointSaver | None = None,
     store: BaseStore | None = None,
 ):
-    """Constrói o agente rhawk_assistant.
+    """Builds the rhawk_assistant agent.
 
-    O agente usa middleware de contexto configurável via CONTEXT_STRATEGY:
-    - trim: Remove mensagens antigas (custo zero, perde contexto)
-    - summarize: Sumariza mensagens antigas (custo extra, preserva contexto)
-    - none: Sem gerenciamento de contexto
+    The agent uses configurable context middleware via CONTEXT_STRATEGY:
+    - trim: Removes old messages (zero cost, loses context)
+    - summarize: Summarizes old messages (extra cost, preserves context)
+    - none: No context management
 
-    Se store for fornecido, habilita memória semântica:
-    - Recall automático via middleware (busca memórias antes de cada chamada)
-    - Save explícito via tool save_memory (agente decide quando salvar)
+    If store is provided, enables semantic memory:
+    - Automatic recall via middleware (searches memories before each call)
+    - Explicit save via the save_memory tool (agent decides when to save)
 
     Args:
-        checkpointer: Checkpointer para persistência de estado.
-                      None em dev (in-memory), PostgresSaver em prod.
-        store: Store para memória semântica cross-thread.
-               None desabilita memória, InMemoryStore em dev,
-               AsyncPostgresStore em prod.
+        checkpointer: Checkpointer for state persistence.
+                      None in dev (in-memory), PostgresSaver in prod.
+        store: Store for cross-thread semantic memory.
+               None disables memory, InMemoryStore in dev,
+               AsyncPostgresStore in prod.
 
     Returns:
-        CompiledStateGraph: Agente compilado pronto para uso.
+        CompiledStateGraph: Compiled agent, ready to use.
     """
-    # Modelo principal com rate limiter centralizado (shared/llm.py)
+    # Main model with centralized rate limiter (shared/llm.py)
     model = create_chat_model()
 
-    # Middleware de contexto baseado em CONTEXT_STRATEGY
+    # Context middleware based on CONTEXT_STRATEGY
     middleware = get_context_middleware()
 
-    # Tools de memória — só disponibiliza quando store existe
+    # Memory tools — only made available when a store exists
     tools = [save_memory, read_memory] if store else []
 
     return create_agent(

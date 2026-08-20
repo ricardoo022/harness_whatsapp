@@ -1,1 +1,1 @@
-"""Agentes LangGraph."""
+"""LangGraph agents."""

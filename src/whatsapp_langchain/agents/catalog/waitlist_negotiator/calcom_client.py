@@ -1,13 +1,14 @@
-"""Cliente HTTP para a API v2 do Cal.com.
+"""HTTP client for the Cal.com v2 API.
 
-Único módulo que conhece o formato das chamadas HTTP do Cal.com. As tools do
-agente (`agent.py`) chamam as funções daqui — isso isola a integração para
-que trocar de backend de calendário no futuro não precise tocar nas tools.
+The only module that knows the shape of Cal.com's HTTP calls. The agent's
+tools (`agent.py`) call the functions here — this isolates the integration
+so that swapping calendar backends in the future doesn't require touching
+the tools.
 
-Configuração via .env:
-    CALCOM_API_KEY=cal_live_...     # Chave de API do Cal.com
+Configuration via .env:
+    CALCOM_API_KEY=cal_live_...     # Cal.com API key
     CALCOM_BASE_URL=https://api.cal.com/v2
-    CALCOM_EVENT_TYPE_ID=123        # Event Type do serviço negociado
+    CALCOM_EVENT_TYPE_ID=123        # Event Type of the negotiated service
     CALCOM_TIMEZONE=Europe/Lisbon
 """
 
@@ -22,15 +23,15 @@ CALCOM_EVENT_TYPE_ID = settings.calcom_event_type_id
 CALCOM_TIMEZONE = settings.calcom_timezone
 CALCOM_API_KEY = settings.calcom_api_key
 
-# cal-api-version varia por endpoint — cada um fixa a versão do contrato que
-# implementamos, evitando cair silenciosamente numa versão mais antiga.
+# cal-api-version varies per endpoint — each one pins the contract version
+# we implement, avoiding a silent drift to an older version.
 _SLOTS_API_VERSION = "2024-09-04"
 _BOOKINGS_LIST_API_VERSION = "2026-05-01"
 _BOOKINGS_CREATE_API_VERSION = "2026-02-25"
 _BOOKINGS_CANCEL_API_VERSION = "2026-02-25"
 
-# Default httpx timeout (5s) é curto demais para os endpoints de booking do
-# Cal.com, que podem demorar mais (sync de calendário, webhooks, etc).
+# The default httpx timeout (5s) is too short for Cal.com's booking
+# endpoints, which can take longer (calendar sync, webhooks, etc).
 _TIMEOUT = 30.0
 
 
@@ -41,11 +42,11 @@ def _auth_header() -> str:
 
 
 def find_current_booking(email: str) -> dict | None:
-    """Busca a marcação futura ativa do cliente pelo e-mail.
+    """Looks up the client's active future booking by email.
 
-    O formulário de agendamento do Cal.com só coleta nome, e-mail e notas
-    (sem telefone), então o e-mail é o identificador do cliente. A API
-    filtra por attendeeEmail diretamente.
+    Cal.com's booking form only collects name, email and notes (no
+    phone number), so email is the client identifier. The API filters
+    directly on attendeeEmail.
     """
     response = httpx.get(
         f"{CALCOM_BASE_URL}/bookings",
@@ -68,7 +69,7 @@ def find_current_booking(email: str) -> dict | None:
 
 
 def list_upcoming_bookings(limit: int = 20) -> list[dict]:
-    """Lista as próximas marcações do event type configurado (sem filtro de cliente)."""
+    """Lists upcoming bookings for the configured event type (no client filter)."""
     response = httpx.get(
         f"{CALCOM_BASE_URL}/bookings",
         headers={
@@ -88,7 +89,7 @@ def list_upcoming_bookings(limit: int = 20) -> list[dict]:
 
 
 def cancel_booking(booking_uid: str, reason: str = "Reagendado via WhatsApp") -> dict:
-    """Cancela uma marcação existente no Cal.com."""
+    """Cancels an existing booking in Cal.com."""
     response = httpx.post(
         f"{CALCOM_BASE_URL}/bookings/{booking_uid}/cancel",
         headers={
@@ -103,10 +104,10 @@ def cancel_booking(booking_uid: str, reason: str = "Reagendado via WhatsApp") ->
 
 
 def get_available_slots(date: str | None = None) -> dict[str, list[str]]:
-    """Consulta horários livres no Cal.com.
+    """Queries free slots on Cal.com.
 
-    Se `date` (YYYY-MM-DD) for informado, limita a janela a esse dia.
-    Caso contrário, consulta os próximos 7 dias.
+    If `date` (YYYY-MM-DD) is given, limits the window to that day.
+    Otherwise, checks the next 7 days.
     """
     if date:
         start = datetime.fromisoformat(date).replace(tzinfo=UTC)
@@ -135,7 +136,7 @@ def get_available_slots(date: str | None = None) -> dict[str, list[str]]:
 
 
 def create_booking(start_iso: str, attendee_name: str, attendee_email: str) -> dict:
-    """Cria uma marcação real no Cal.com para o horário negociado."""
+    """Creates a real booking in Cal.com for the negotiated time."""
     response = httpx.post(
         f"{CALCOM_BASE_URL}/bookings",
         headers={
