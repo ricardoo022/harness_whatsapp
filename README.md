@@ -14,7 +14,7 @@ The goal of this repository is to teach systems architecture around the agent:
 
 ## Current Phase
 
-**Phase 2 complete (ready for tagging and the start of Phase 3).**
+**Phase 3 complete in the code.**
 
 Already implemented in the code:
 - FastAPI API with an asynchronous Twilio webhook (`/webhook/twilio`)
@@ -30,11 +30,15 @@ Already implemented in the code:
 - per-phone rate limit (in-memory)
 - administrative routes (`/api/agents`, `/api/chats`, `/api/metrics`)
 - educational synchronous endpoint (`/webhook/sync`)
+- cryptographic validation of `X-Twilio-Signature`
+- real response sending via the Twilio Messages API
+- typing indicator via Twilio before processing
+- sandbox/webhook/cloudflared tunnel documentation
 
-Out of scope for Phase 2 (upcoming phases):
-- sending the response back to WhatsApp via the Twilio API (the worker currently saves the response to the database)
-- full Twilio signature validation
+Phase 4 will be the project's operational close-out:
 - frontend/admin panel integrated into this repository
+- documented, reproducible deploy
+- stress testing and final hardening
 
 ## Architecture
 
@@ -67,7 +71,7 @@ Edit `.env` and configure at least:
 OPENROUTER_API_KEY=sk-or-v1-...
 ```
 
-### 2. Bring up the Phase 2 stack
+### 2. Bring up the local stack
 
 ```bash
 make up
@@ -144,9 +148,8 @@ For technical details:
 - [Getting Started](docs/GETTING_STARTED.md)
 - [Creating Agents](docs/ADDING_AGENTS.md)
 - [Database](docs/DATABASE.md)
+- [Twilio Integration](docs/TWILIO.md)
 - [Deploy](docs/DEPLOY.md)
-
-
 
 ## Useful Commands
 
@@ -156,6 +159,7 @@ make api
 make worker
 make migrate
 make test
+make test-live
 make check
 make logs
 make reset
@@ -166,8 +170,8 @@ make test-demo
 
 - **Phase 1** complete: agent foundation + context middleware
 - **Phase 2** complete: API + Worker + PostgreSQL + operational observability
-- **Phase 3** planned: Twilio integration (sending/signature) + debounce scenarios
-- **Phase 4** planned: production deploy + load/stress testing
+- **Phase 3** complete: Twilio integration + real signature + typing + strengthened debounce tests
+- **Phase 4** open: frontend/admin panel + deploy + stress + final hardening
 
 ## License
 

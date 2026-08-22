@@ -12,7 +12,7 @@ Usage:
 """
 
 import structlog
-from fastapi import APIRouter, Depends, Form, Query, Response
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Response
 
 from whatsapp_langchain.agents.loader import AgentNotFoundError, list_agents
 from whatsapp_langchain.server.dependencies import (
@@ -71,13 +71,18 @@ async def webhook_twilio(
         alias="MediaContentType0",
         description="MIME type of the first media file.",
     ),
+    wa_id: str = Form(
+        default="",
+        alias="WaId",
+        description="Sender's WhatsApp ID (fallback for From).",
+    ),
     _signature: None = Depends(validate_twilio_signature),
 ) -> Response:
     """Receives a Twilio webhook and enqueues it for processing.
 
-    The Worker will consume the message from the queue, run the agent,
-    and save the response to the database. Sending via Twilio will land
-    in Phase 4.
+    The Worker consumes the message from the queue, runs the agent, and
+    sends the response via Twilio. Signature validated via HMAC-SHA1
+    (official SDK) when VALIDATE_TWILIO_SIGNATURE=true.
 
     Args:
         agent: Agent ID (query param).
@@ -90,11 +95,28 @@ async def webhook_twilio(
     if agent not in available_agents:
         raise AgentNotFoundError(agent)
 
-    # Sanitize Twilio fields received via x-www-form-urlencoded
+    # Sanitize Twilio fields received via x-www-form-urlencoded.
+    # From arrives as "whatsapp:+55...", WaId arrives as "5511..." without + (fallback).
     phone_number = (from_number or "").replace("whatsapp:", "")
+    if not phone_number and wa_id:
+        # WaId may arrive without a leading + — normalize to E.164
+        phone_number = wa_id if wa_id.startswith("+") else f"+{wa_id}"
     body = body or ""
     to_number = (to_number_form or "").replace("whatsapp:", "")
     message_sid = message_sid or ""
+
+    # Reject webhooks with no sender identity (both From and WaId empty)
+    if not phone_number:
+        logger.warning(
+            "webhook_missing_sender",
+            message_sid=message_sid,
+            from_raw=from_number,
+            wa_id_raw=wa_id,
+        )
+        raise HTTPException(
+            status_code=400,
+            detail="Missing sender identity (From/WaId)",
+        )
 
     # Media (image, audio)
     try:

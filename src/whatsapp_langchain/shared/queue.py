@@ -15,6 +15,7 @@ Usage:
     message = await claim_next(pool, lease_seconds=60)
 """
 
+import hashlib
 from datetime import UTC, datetime, timedelta
 
 import structlog
@@ -38,10 +39,15 @@ async def enqueue_or_buffer(
 ) -> EnqueueResult:
     """Inserts a message into the queue or merges it with a pending one (debounce).
 
-    If a 'queued' message from the same phone+agent exists with
-    process_after in the future, concatenates the body and resets the
-    timer. This avoids fast messages (e.g. "Hi" + "How are you?" within
-    1s) generating two separate agent calls.
+    Debounce rules:
+    - Debounce applies to text only (media_url IS NULL).
+    - A message with media never debounces (immediate entry).
+    - Before inserting media, flushes any pending text from the same
+      phone+agent so the worker processes the text BEFORE the media
+      (ordered by created_at).
+    - Concurrency guarded by pg_advisory_xact_lock(hash(phone+agent)).
+
+    Known limitation: NumMedia > 1 within a single webhook is out of scope.
 
     Args:
         pool: psycopg connection pool.
@@ -58,10 +64,87 @@ async def enqueue_or_buffer(
         EnqueueResult with message_id and whether it was buffered.
     """
     thread_id = f"{phone_number}:{agent_id}"
-    process_after = datetime.now(UTC) + timedelta(seconds=buffer_seconds)
+    has_media = media_url is not None
+
+    # Deterministic hash for pg_advisory_xact_lock.
+    # Uses the first 8 bytes of SHA-256 as a signed int64, giving a unique
+    # key per phone+agent with no practical collision risk.
+    lock_key = int.from_bytes(
+        hashlib.sha256(thread_id.encode()).digest()[:8],
+        byteorder="big",
+        signed=True,
+    )
 
     async with pool.connection() as conn:
-        # Tries to find an existing message to debounce against
+        # Transactional lock: serializes debounce for the same phone+agent.
+        # Released automatically on transaction commit/rollback.
+        await conn.execute("SELECT pg_advisory_xact_lock(%s)", (lock_key,))
+
+        if has_media:
+            # Media: flush pending text and insert immediately.
+            # The flush brings forward the process_after of texts still
+            # debouncing, so the worker processes them before the media
+            # (via created_at ordering).
+            flushed = await conn.execute(
+                """
+                UPDATE message_queue
+                SET process_after = NOW(),
+                    updated_at = NOW()
+                WHERE phone_number = %s
+                  AND agent_id = %s
+                  AND status = 'queued'
+                  AND process_after > NOW()
+                  AND media_url IS NULL
+                """,
+                (phone_number, agent_id),
+            )
+            if flushed.rowcount and flushed.rowcount > 0:
+                logger.info(
+                    "text_flushed_for_media",
+                    phone=phone_number,
+                    agent_id=agent_id,
+                    flushed_count=flushed.rowcount,
+                )
+
+            # Insert media with process_after=NOW() (no buffer)
+            cursor = await conn.execute(
+                """
+                INSERT INTO message_queue
+                    (message_id, phone_number, to_number, agent_id,
+                     thread_id, incoming_message, media_url, media_type,
+                     process_after)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                RETURNING id
+                """,
+                (
+                    message_id,
+                    phone_number,
+                    to_number,
+                    agent_id,
+                    thread_id,
+                    body,
+                    media_url,
+                    media_type,
+                ),
+            )
+            row = await cursor.fetchone()
+            assert row is not None
+            new_id = row[0]
+            await conn.commit()
+
+            logger.info(
+                "media_message_enqueued",
+                message_id=new_id,
+                phone=phone_number,
+                agent_id=agent_id,
+            )
+            return EnqueueResult(message_id=new_id, is_buffered=False)
+
+        # Text: normal debounce (merges with pending text if any)
+        process_after = datetime.now(UTC) + timedelta(seconds=buffer_seconds)
+
+        # Looks for pending text to debounce against (media_url IS NULL
+        # ensures we never debounce text into a media message)
         cursor = await conn.execute(
             """
             SELECT id, incoming_message
@@ -70,6 +153,7 @@ async def enqueue_or_buffer(
               AND agent_id = %s
               AND status = 'queued'
               AND process_after > NOW()
+              AND media_url IS NULL
             ORDER BY created_at DESC
             LIMIT 1
             """,
@@ -78,7 +162,7 @@ async def enqueue_or_buffer(
         existing = await cursor.fetchone()
 
         if existing:
-            # Debounce: concatenate message and reset the timer
+            # Debounce: concatenate text and reset the timer
             existing_id, existing_body = existing
             new_body = f"{existing_body}\n{body}"
 
@@ -87,12 +171,10 @@ async def enqueue_or_buffer(
                 UPDATE message_queue
                 SET incoming_message = %s,
                     process_after = %s,
-                    media_url = COALESCE(%s, media_url),
-                    media_type = COALESCE(%s, media_type),
                     updated_at = NOW()
                 WHERE id = %s
                 """,
-                (new_body, process_after, media_url, media_type, existing_id),
+                (new_body, process_after, existing_id),
             )
             await conn.commit()
 
@@ -104,7 +186,7 @@ async def enqueue_or_buffer(
             )
             return EnqueueResult(message_id=existing_id, is_buffered=True)
 
-        # New message on the queue
+        # New text message on the queue
         cursor = await conn.execute(
             """
             INSERT INTO message_queue
@@ -120,8 +202,8 @@ async def enqueue_or_buffer(
                 agent_id,
                 thread_id,
                 body,
-                media_url,
-                media_type,
+                None,
+                None,
                 process_after,
             ),
         )

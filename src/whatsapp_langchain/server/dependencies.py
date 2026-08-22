@@ -16,6 +16,7 @@ from collections import defaultdict
 
 import structlog
 from fastapi import HTTPException, Request
+from twilio.request_validator import RequestValidator  # type: ignore[import-untyped]
 
 from whatsapp_langchain.shared.config import settings
 
@@ -25,17 +26,42 @@ logger = structlog.get_logger()
 request_history: dict[str, list[float]] = defaultdict(list)
 
 
+def build_validation_url(request: Request) -> str:
+    """Reconstructs the public URL Twilio used to call the webhook.
+
+    Behind a proxy/tunnel (cloudflared), request.url shows localhost.
+    TWILIO_WEBHOOK_URL fixes this by supplying the public base URL.
+    Falls back to the request's own URL when unset.
+
+    Args:
+        request: FastAPI HTTP request.
+
+    Returns:
+        Full URL used for signature validation.
+    """
+    if settings.twilio_webhook_url:
+        base = settings.twilio_webhook_url.rstrip("/")
+        url = f"{base}{request.url.path}"
+        if request.url.query:
+            url = f"{url}?{request.url.query}"
+        return url
+    return str(request.url)
+
+
 async def validate_twilio_signature(request: Request) -> None:
-    """Validates the webhook's X-Twilio-Signature header.
+    """Validates the X-Twilio-Signature header via HMAC-SHA1 (official SDK).
 
-    Only validates when VALIDATE_TWILIO_SIGNATURE=true. In development,
-    this validation is disabled by default.
+    Uses Twilio's RequestValidator for cryptographic validation. When
+    enabled (VALIDATE_TWILIO_SIGNATURE=true), any request without a valid
+    signature is rejected with 403.
 
-    Note: full validation requires the Twilio SDK (Phase 4).
-    For now, it only checks whether the header exists when enabled.
+    The URL used for validation is reconstructed via TWILIO_WEBHOOK_URL
+    (needed behind a proxy/tunnel like cloudflared) or taken from the
+    request directly.
 
     Raises:
-        HTTPException 403: If the signature is invalid.
+        HTTPException 403: If the signature is invalid or missing.
+        HTTPException 500: If TWILIO_AUTH_TOKEN is not configured.
     """
     if not settings.validate_twilio_signature:
         return
@@ -45,9 +71,29 @@ async def validate_twilio_signature(request: Request) -> None:
         logger.warning("twilio_signature_missing")
         raise HTTPException(status_code=403, detail="Missing Twilio signature")
 
-    # Full validation will be implemented in Phase 4 with the twilio SDK
-    # For now, only checks whether the header is present
-    logger.debug("twilio_signature_present")
+    if not settings.twilio_auth_token:
+        logger.error("twilio_auth_token_not_configured")
+        raise HTTPException(
+            status_code=500,
+            detail="Twilio auth token not configured",
+        )
+
+    url = build_validation_url(request)
+
+    # POST params for validation (Twilio signs the URL + sorted params)
+    form_data = await request.form()
+    params = {key: str(value) for key, value in form_data.items()}
+
+    validator = RequestValidator(settings.twilio_auth_token)
+    if not validator.validate(url, params, signature):
+        logger.warning(
+            "twilio_signature_invalid",
+            url=url,
+            params_keys=sorted(params.keys()),
+        )
+        raise HTTPException(status_code=403, detail="Invalid Twilio signature")
+
+    logger.debug("twilio_signature_valid")
 
 
 async def check_rate_limit(phone_number: str) -> None:

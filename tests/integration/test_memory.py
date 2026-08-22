@@ -11,10 +11,7 @@ agents (not the real product agents), and there's no benefit to
 translating arbitrary LLM-facing test content.
 """
 
-import os
-
 import pytest
-from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
@@ -24,20 +21,14 @@ from pydantic import SecretStr
 
 from whatsapp_langchain.agents.tools import read_memory, save_memory
 
-load_dotenv()
-
 
 @pytest.fixture
-def model():
+def model(live_openrouter_api_key):
     """Model configured for tests."""
-    api_key = os.getenv("OPENROUTER_API_KEY")
-    if not api_key:
-        pytest.skip("OPENROUTER_API_KEY not configured")
-
     return ChatOpenAI(
-        model=os.getenv("OPENROUTER_MODEL", "x-ai/grok-4.1-fast"),
-        api_key=SecretStr(api_key),
-        base_url=os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
+        model="x-ai/grok-4.1-fast",
+        api_key=SecretStr(live_openrouter_api_key),
+        base_url="https://openrouter.ai/api/v1",
     )
 
 

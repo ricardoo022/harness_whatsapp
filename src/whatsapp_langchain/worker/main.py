@@ -22,6 +22,7 @@ from whatsapp_langchain.shared.db import (
 from whatsapp_langchain.shared.observability import setup_logging
 from whatsapp_langchain.worker.consumer import claim_next_message
 from whatsapp_langchain.worker.processor import process_message
+from whatsapp_langchain.worker.twilio_client import TwilioClient
 
 logger = structlog.get_logger()
 
@@ -46,6 +47,35 @@ async def main() -> None:
     if store:
         await store.setup()
 
+    # Twilio outbound is required — fail fast if credentials are missing.
+    # Uses an API Key (api_key_sid + api_key_secret) for sending, kept
+    # separate from auth_token (used only for inbound signature validation).
+    missing = []
+    if not settings.twilio_account_sid:
+        missing.append("TWILIO_ACCOUNT_SID")
+    if not settings.twilio_api_key_sid:
+        missing.append("TWILIO_API_KEY_SID")
+    if not settings.twilio_api_key_secret:
+        missing.append("TWILIO_API_KEY_SECRET")
+    if not settings.twilio_from_number:
+        missing.append("TWILIO_FROM_NUMBER")
+
+    if missing:
+        logger.error(
+            "twilio_credentials_missing",
+            missing=missing,
+        )
+        msg = f"Twilio is required. Missing variables: {', '.join(missing)}"
+        raise SystemExit(msg)
+
+    twilio = TwilioClient(
+        account_sid=settings.twilio_account_sid,
+        api_key_sid=settings.twilio_api_key_sid,
+        api_key_secret=settings.twilio_api_key_secret,
+        from_number=settings.twilio_from_number,
+    )
+    logger.info("twilio_client_ready", from_number=settings.twilio_from_number)
+
     logger.info(
         "worker_ready",
         poll_interval=settings.poll_interval_seconds,
@@ -65,6 +95,7 @@ async def main() -> None:
                 pool,
                 checkpointer=checkpointer,
                 store=store,
+                twilio=twilio,
             )
 
     except KeyboardInterrupt:

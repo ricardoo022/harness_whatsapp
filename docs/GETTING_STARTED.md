@@ -10,6 +10,7 @@ This guide has two tracks:
 - `uv` (package manager)
 - Docker + Docker Compose
 - an OpenRouter account (API key)
+- a Twilio account with the WhatsApp sandbox (required for the Worker — see [Twilio Integration](TWILIO.md), sections 1.1 and 1.2, for account/credential setup)
 
 ## 1. Local setup
 
@@ -25,6 +26,12 @@ Edit `.env` and configure at least:
 ```bash
 OPENROUTER_API_KEY=sk-or-v1-...
 OPENROUTER_MIDIA_MODEL=google/gemini-2.5-flash-lite
+
+# Twilio (required for the Worker)
+TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+TWILIO_API_KEY_SID=SKxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+TWILIO_API_KEY_SECRET=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+TWILIO_FROM_NUMBER=whatsapp:+14155238886
 ```
 
 ## 2. Track A: agent development in Studio
@@ -254,6 +261,7 @@ grep OPENROUTER_API_KEY .env
 
 ## Next steps
 
+- [Twilio Integration](TWILIO.md)
 - [Architecture](ARCHITECTURE.md)
 - [Creating Agents](ADDING_AGENTS.md)
 - [Database](DATABASE.md)

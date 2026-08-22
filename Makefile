@@ -1,4 +1,4 @@
-.PHONY: help dev setup db migrate api worker frontend up down reset logs lint format format-check fix typecheck check ci test test-x test-v test-media test-demo test-demo-up test-flows clean
+.PHONY: help dev setup db migrate api worker frontend up down reset logs lint format format-check fix typecheck check ci test test-x test-v test-live test-media test-demo test-demo-up test-flows clean
 
 # Output colors
 CYAN := \033[36m
@@ -87,8 +87,11 @@ test-x: ## Runs tests, stops at the first failure
 test-v: ## Runs tests with verbose output
 	uv run pytest -v -m "not docker_demo"
 
+test-live: ## Runs live integrations against real OpenRouter (requires a valid OPENROUTER_API_KEY)
+	OPENROUTER_LIVE_TESTS=1 uv run pytest tests/integration/test_context_middleware.py tests/integration/test_memory.py tests/integration/test_media_real.py -v
+
 test-media: ## Runs real media tests (requires OPENROUTER_API_KEY)
-	uv run pytest tests/integration/test_media_real.py -v -s
+	OPENROUTER_LIVE_TESTS=1 uv run pytest tests/integration/test_media_real.py -v -s
 
 test-demo: ## Runs demo tests (requires the Docker stack running)
 	uv run pytest -m docker_demo -v

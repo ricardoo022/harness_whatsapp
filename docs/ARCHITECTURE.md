@@ -4,7 +4,7 @@ This project teaches agents from a **systems** perspective.
 The agent is just one part of the solution. The real value is in the full flow:
 reliable ingestion, asynchronous processing, persistence, failure recovery, and operational inspection.
 
-## Current State (Phase 2 complete)
+## Current State (Phase 3 complete)
 
 Implemented:
 - FastAPI API with an asynchronous Twilio webhook (`POST /webhook/twilio`)
@@ -18,11 +18,14 @@ Implemented:
 - media processing (image and audio) via OpenRouter
 - retry with progressive backoff and failure status
 - administrative APIs for inspection
+- response sending via the Twilio Messages API from the worker
+- full cryptographic validation of the Twilio signature (`X-Twilio-Signature`, HMAC-SHA1)
+- typing indicator sent via Twilio before agent processing
 
-Out of scope for Phase 2:
-- sending the response via the Twilio API from the worker
-- full cryptographic validation of the Twilio signature
+Out of scope for Phase 3:
 - frontend/admin panel in this repository
+- documented production deploy
+- load/stress testing
 
 ## Component Overview
 

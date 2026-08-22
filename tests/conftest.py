@@ -12,6 +12,33 @@ from dotenv import load_dotenv
 # Loads .env before any test runs
 load_dotenv()
 
+_PLACEHOLDER_OPENROUTER_KEYS = {
+    "",
+    "xxx",
+    "sk-or-v1-xxx",
+}
+
+
+def _has_valid_live_openrouter_key() -> bool:
+    """Returns True only when live tests are explicitly opted in."""
+    enabled = os.getenv("OPENROUTER_LIVE_TESTS", "").strip().lower()
+    if enabled not in {"1", "true", "yes", "on"}:
+        return False
+
+    api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+    return api_key not in _PLACEHOLDER_OPENROUTER_KEYS
+
+
+@pytest.fixture
+def live_openrouter_api_key():
+    """Requires a real API key and explicit opt-in for live tests."""
+    if not _has_valid_live_openrouter_key():
+        pytest.skip(
+            "Live test requires a valid OPENROUTER_API_KEY and OPENROUTER_LIVE_TESTS=1"
+        )
+
+    return os.environ["OPENROUTER_API_KEY"]
+
 
 @pytest.fixture
 def check_calcom_credentials():

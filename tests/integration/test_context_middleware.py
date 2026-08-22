@@ -1,7 +1,8 @@
 """Integration tests for context middlewares.
 
-These tests verify that the context-management strategies (trim,
-summarize, none) work correctly with the real agent.
+The scenarios with real model calls are opt-in and require:
+- a valid OPENROUTER_API_KEY
+- OPENROUTER_LIVE_TESTS=1
 
 Run with: pytest tests/integration/ -v
 
@@ -12,10 +13,7 @@ counts to cross a trigger threshold, and translating the text could
 silently change those counts and break the test.
 """
 
-import os
-
 import pytest
-from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_openai import ChatOpenAI
@@ -23,23 +21,16 @@ from pydantic import SecretStr
 
 from whatsapp_langchain.agents.middleware import get_context_middleware
 
-load_dotenv()
-
-
 # --- Fixtures ---
 
 
 @pytest.fixture
-def model():
+def model(live_openrouter_api_key):
     """Model configured for tests."""
-    api_key = os.getenv("OPENROUTER_API_KEY")
-    if not api_key:
-        pytest.skip("OPENROUTER_API_KEY not configured")
-
     return ChatOpenAI(
-        model=os.getenv("OPENROUTER_MODEL", "openai/gpt-oss-120b"),
-        api_key=SecretStr(api_key),
-        base_url=os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
+        model="openai/gpt-oss-120b",
+        api_key=SecretStr(live_openrouter_api_key),
+        base_url="https://openrouter.ai/api/v1",
     )
 
 

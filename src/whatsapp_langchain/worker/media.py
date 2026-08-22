@@ -55,11 +55,17 @@ class MediaPreprocessResult:
 
 async def download_media(
     url: str,
-    account_sid: str = "",
-    auth_token: str = "",
 ) -> bytes:
-    """Downloads media from Twilio."""
-    auth = (account_sid, auth_token) if account_sid else None
+    """Downloads media from Twilio.
+
+    Authenticates with the API Key (api_key_sid:api_key_secret) — the
+    same credentials TwilioClient uses for outbound sending.
+    """
+    auth = (
+        (settings.twilio_api_key_sid, settings.twilio_api_key_secret)
+        if settings.twilio_api_key_sid
+        else None
+    )
 
     async with httpx.AsyncClient() as client:
         response = await client.get(url, auth=auth, follow_redirects=True)
