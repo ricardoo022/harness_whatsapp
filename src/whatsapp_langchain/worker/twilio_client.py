@@ -5,6 +5,9 @@ Outbound authentication uses an API Key (api_key_sid + api_key_secret),
 separate from inbound authentication (auth_token, used only to validate
 the webhook signature).
 
+In local development, the client also supports `delivery_mode="mock"`,
+which simulates outbound sending without consuming Twilio quota.
+
 Usage:
     from whatsapp_langchain.worker.twilio_client import TwilioClient
 
@@ -17,6 +20,9 @@ Usage:
     sid = await client.send_message(to="+5511...", body="Hi!")
     await client.send_typing(to="+5511...")
 """
+
+import re
+import uuid
 
 import httpx
 import structlog
@@ -31,6 +37,7 @@ TWILIO_MESSAGES_URL = (
 # Typing indicator endpoint (Public Beta, Oct/2025)
 # Marks the message as read and shows "typing..." for up to 25s
 TWILIO_TYPING_URL = "https://messaging.twilio.com/v2/Indicators/Typing.json"
+TWILIO_MESSAGE_SID_RE = re.compile(r"^[A-Z]{2}[0-9a-fA-F]{32}$")
 
 
 class TwilioSendError(Exception):
@@ -70,24 +77,33 @@ class TwilioClient:
         api_key_sid: str,
         api_key_secret: str,
         from_number: str,
+        *,
+        delivery_mode: str = "real",
     ):
-        if not account_sid:
-            raise ValueError("account_sid must not be empty")
-        if not api_key_sid:
-            raise ValueError("api_key_sid must not be empty")
-        if not api_key_secret:
-            raise ValueError("api_key_secret must not be empty")
-        if not from_number:
-            raise ValueError("from_number must not be empty")
-        if not from_number.startswith("whatsapp:+"):
+        if delivery_mode not in {"real", "mock"}:
             raise ValueError(
-                f"from_number must start with 'whatsapp:+', got: {from_number}"
+                f"delivery_mode must be 'real' or 'mock', got: {delivery_mode}"
             )
+
+        if delivery_mode == "real":
+            if not account_sid:
+                raise ValueError("account_sid must not be empty")
+            if not api_key_sid:
+                raise ValueError("api_key_sid must not be empty")
+            if not api_key_secret:
+                raise ValueError("api_key_secret must not be empty")
+            if not from_number:
+                raise ValueError("from_number must not be empty")
+            if not from_number.startswith("whatsapp:+"):
+                raise ValueError(
+                    f"from_number must start with 'whatsapp:+', got: {from_number}"
+                )
 
         self.account_sid = account_sid
         self.api_key_sid = api_key_sid
         self.api_key_secret = api_key_secret
         self.from_number = from_number
+        self.delivery_mode = delivery_mode
         self.messages_url = TWILIO_MESSAGES_URL.format(account_sid=account_sid)
 
     async def send_message(self, to: str, body: str) -> str:
@@ -106,6 +122,16 @@ class TwilioClient:
         Raises:
             TwilioSendError: If the API returns an error (4xx/5xx).
         """
+        if self.delivery_mode == "mock":
+            message_sid = f"SM{uuid.uuid4().hex}"
+            logger.info(
+                "twilio_message_mocked",
+                to=to,
+                sid=message_sid,
+                body_length=len(body),
+            )
+            return message_sid
+
         async with httpx.AsyncClient() as http:
             response = await http.post(
                 self.messages_url,
@@ -156,8 +182,20 @@ class TwilioClient:
         Returns:
             True if the indicator was sent, False otherwise.
         """
+        if self.delivery_mode == "mock":
+            logger.debug("twilio_typing_skipped", to=to, reason="mock_mode")
+            return False
+
         if not message_sid:
             logger.debug("twilio_typing_skipped", to=to, reason="no message_sid")
+            return False
+        if not TWILIO_MESSAGE_SID_RE.match(message_sid):
+            logger.debug(
+                "twilio_typing_skipped",
+                to=to,
+                message_sid=message_sid,
+                reason="invalid_message_sid_format",
+            )
             return False
 
         try:
@@ -179,6 +217,7 @@ class TwilioClient:
             logger.warning(
                 "twilio_typing_failed",
                 to=to,
+                message_sid=message_sid,
                 status_code=response.status_code,
                 detail=response.text[:200],
             )

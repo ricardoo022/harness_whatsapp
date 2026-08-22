@@ -33,7 +33,7 @@ frontend: ## Runs the Admin Panel (Next.js)
 	cd frontend && npm run dev
 
 ##@ Docker
-up: ## Starts all services (API + Worker + DB)
+up: ## Starts all services (API + Worker + Frontend + DB)
 	docker compose up -d
 
 down: ## Stops all services

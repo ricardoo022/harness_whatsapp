@@ -10,7 +10,7 @@ This guide has two tracks:
 - `uv` (package manager)
 - Docker + Docker Compose
 - an OpenRouter account (API key)
-- a Twilio account with the WhatsApp sandbox (required for the Worker — see [Twilio Integration](TWILIO.md), sections 1.1 and 1.2, for account/credential setup)
+- a Twilio account with the WhatsApp sandbox (only required for real sending; the local compose stack can run in mock mode)
 
 ## 1. Local setup
 
@@ -26,8 +26,21 @@ Edit `.env` and configure at least:
 ```bash
 OPENROUTER_API_KEY=sk-or-v1-...
 OPENROUTER_MIDIA_MODEL=google/gemini-2.5-flash-lite
+INTERNAL_SERVICE_TOKEN=your-local-token
+BETTER_AUTH_SECRET=your-local-secret
+BETTER_AUTH_URL=http://localhost:3000
+INTERNAL_API_URL=http://localhost:8000
+TWILIO_OUTBOUND_MODE=mock
+```
 
-# Twilio (required for the Worker)
+For local development, just set `INTERNAL_SERVICE_TOKEN` and
+`BETTER_AUTH_SECRET` to any non-empty value. In production, both must be
+32+ characters.
+
+If you want to validate real sending via Twilio locally:
+
+```bash
+TWILIO_OUTBOUND_MODE=real
 TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 TWILIO_API_KEY_SID=SKxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 TWILIO_API_KEY_SECRET=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
@@ -48,7 +61,7 @@ Core agent files:
 - `src/whatsapp_langchain/agents/catalog/waitlist_negotiator/prompts.py`
 - `src/whatsapp_langchain/agents/catalog/waitlist_negotiator/graph.py`
 
-## 3. Track B: full Phase 2 stack
+## 3. Track B: full project stack (Phase 4)
 
 ### Bring up services
 
@@ -59,7 +72,12 @@ make up
 This brings up:
 - `db` (PostgreSQL + pgvector)
 - `api` (FastAPI)
-- `worker` (queue consumer)
+- `worker` (queue consumer; uses Twilio mock mode by default in dev)
+- `frontend` (admin panel)
+
+> The worker only fails fast when `TWILIO_OUTBOUND_MODE=real` and some
+> outbound Twilio credential is missing. For the public webhook, sandbox,
+> and cloudflared, also follow [Twilio Integration](TWILIO.md).
 
 ### Full reset of the Docker environment
 
@@ -107,9 +125,9 @@ curl -X POST "http://localhost:8000/webhook/twilio?agent=waitlist_negotiator" \
 Then check:
 
 ```bash
-curl http://localhost:8000/api/metrics
-curl http://localhost:8000/api/chats
-curl http://localhost:8000/api/chats/+5511999999999
+curl -H "Authorization: Bearer <your_INTERNAL_SERVICE_TOKEN>" http://localhost:8000/api/metrics
+curl -H "Authorization: Bearer <your_INTERNAL_SERVICE_TOKEN>" http://localhost:8000/api/chats
+curl -H "Authorization: Bearer <your_INTERNAL_SERVICE_TOKEN>" http://localhost:8000/api/chats/+5511999999999
 ```
 
 ### 4.2.1 Manual test in Swagger (`/docs`)
@@ -266,3 +284,5 @@ grep OPENROUTER_API_KEY .env
 - [Creating Agents](ADDING_AGENTS.md)
 - [Database](DATABASE.md)
 - [Deploy](DEPLOY.md)
+- [Deploying to Railway](RAILWAY.md)
+- [Stress Testing](STRESS_TESTING.md)

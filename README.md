@@ -14,7 +14,7 @@ The goal of this repository is to teach systems architecture around the agent:
 
 ## Current Phase
 
-**Phase 3 complete in the code.**
+**Phase 4 in the code.**
 
 Already implemented in the code:
 - FastAPI API with an asynchronous Twilio webhook (`/webhook/twilio`)
@@ -35,10 +35,12 @@ Already implemented in the code:
 - typing indicator via Twilio before processing
 - sandbox/webhook/cloudflared tunnel documentation
 
-Phase 4 will be the project's operational close-out:
+Added in Phase 4:
 - frontend/admin panel integrated into this repository
-- documented, reproducible deploy
-- stress testing and final hardening
+- authentication via Better Auth on the same PostgreSQL database
+- admin routes protected with `INTERNAL_SERVICE_TOKEN`
+- documented Railway deploy
+- stress-testing documentation and artifacts
 
 ## Architecture
 
@@ -69,14 +71,26 @@ Edit `.env` and configure at least:
 
 ```bash
 OPENROUTER_API_KEY=sk-or-v1-...
+INTERNAL_SERVICE_TOKEN=your-local-token
+BETTER_AUTH_SECRET=your-local-secret
+TWILIO_OUTBOUND_MODE=mock
 ```
+
+`INTERNAL_SERVICE_TOKEN` and `BETTER_AUTH_SECRET` must be set even in
+local development for the admin panel to work.
 
 ### 2. Bring up the local stack
 
 ```bash
 make up
-# brings up: db + api + worker
+# brings up: db + api + worker + frontend
 ```
+
+To validate real sending via Twilio, switch to `TWILIO_OUTBOUND_MODE=real`
+and configure `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY_SID`,
+`TWILIO_API_KEY_SECRET`, and `TWILIO_FROM_NUMBER`. In that mode the worker
+fails fast if any outbound credential is missing. For public webhook
+signature validation, see [Twilio Integration](docs/TWILIO.md).
 
 ### Database access (DBeaver)
 
@@ -150,6 +164,8 @@ For technical details:
 - [Database](docs/DATABASE.md)
 - [Twilio Integration](docs/TWILIO.md)
 - [Deploy](docs/DEPLOY.md)
+- [Deploying to Railway](docs/RAILWAY.md)
+- [Stress Testing](docs/STRESS_TESTING.md)
 
 ## Useful Commands
 
@@ -171,7 +187,7 @@ make test-demo
 - **Phase 1** complete: agent foundation + context middleware
 - **Phase 2** complete: API + Worker + PostgreSQL + operational observability
 - **Phase 3** complete: Twilio integration + real signature + typing + strengthened debounce tests
-- **Phase 4** open: frontend/admin panel + deploy + stress + final hardening
+- **Phase 4** complete: frontend/admin panel + Railway deploy + stress testing
 
 ## License
 

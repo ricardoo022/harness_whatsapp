@@ -6,6 +6,9 @@
 #   docker compose up -d db      # Only the database
 #   docker compose logs -f       # Logs
 #   docker compose down          # Stops everything
+#
+# Profiles:
+#   docker compose --profile testing up stress   # Brings up Locust for load testing
 
 services:
   db:
@@ -35,6 +38,13 @@ services:
     environment:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/whatsapp_langchain
       LOG_JSON: "true"
+      INTERNAL_SERVICE_TOKEN: dev-token-change-in-production
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
     depends_on:
       db:
         condition: service_healthy
@@ -47,9 +57,47 @@ services:
     environment:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/whatsapp_langchain
       LOG_JSON: "true"
+      TWILIO_OUTBOUND_MODE: ${TWILIO_OUTBOUND_MODE:-mock}
     depends_on:
       db:
         condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    ports:
+      - "3000:3000"
+    environment:
+      # Internal API via the compose network (not localhost)
+      INTERNAL_API_URL: http://api:8000
+      INTERNAL_SERVICE_TOKEN: dev-token-change-in-production
+      # Better Auth
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/whatsapp_langchain
+      BETTER_AUTH_SECRET: dev-secret-change-in-production-min-32-chars!!
+      BETTER_AUTH_URL: http://localhost:3000
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Locust for load testing.
+  # Uses the "testing" profile so it doesn't start with the main services.
+  # Only starts with: docker compose --profile testing up stress
+  stress:
+    build:
+      context: ./stress
+      dockerfile: Dockerfile
+    ports:
+      - "8089:8089"
+    environment:
+      LOCUST_HOST: http://api:8000
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-test-token}
+      TWILIO_WEBHOOK_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_started
+    profiles:
+      - testing
 
 volumes:
   postgres_data:

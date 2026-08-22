@@ -41,6 +41,7 @@ from .helpers import (
     API_BASE_URL,
     clear_thread_checkpoints,
     count_queue_entries,
+    get_admin_api_headers,
     get_db_url,
     query_conversation,
     query_queue_entry,
@@ -55,6 +56,7 @@ from .helpers import (
 )
 
 pytestmark = pytest.mark.docker_demo
+ADMIN_API_HEADERS = get_admin_api_headers()
 
 
 # ---------------------------------------------------------------------------
@@ -144,7 +146,11 @@ class TestNewUserJourney:
 
         # --- Step 3: Verification via Admin API ---
         print("[7/8] Checking via GET /api/chats/{phone}...")
-        chat_resp = httpx.get(f"{API_BASE_URL}/api/chats/{phone}", timeout=10)
+        chat_resp = httpx.get(
+            f"{API_BASE_URL}/api/chats/{phone}",
+            headers=ADMIN_API_HEADERS,
+            timeout=10,
+        )
         assert chat_resp.status_code == 200
         chat_data = chat_resp.json()
         messages = chat_data["messages"]
@@ -154,7 +160,11 @@ class TestNewUserJourney:
         print(f"  ✓ API returned {len(done_msgs)} processed messages")
 
         print("[8/8] Checking via GET /api/chats (listing)...")
-        list_resp = httpx.get(f"{API_BASE_URL}/api/chats", timeout=10)
+        list_resp = httpx.get(
+            f"{API_BASE_URL}/api/chats",
+            headers=ADMIN_API_HEADERS,
+            timeout=10,
+        )
         assert list_resp.status_code == 200
         chats = list_resp.json()["chats"]
         our_chat = [c for c in chats if c["phone_number"] == phone]
@@ -377,7 +387,11 @@ class TestConcurrentUsers:
 
         # --- Step 4: Verify metrics ---
         print("[4/4] Checking GET /api/metrics...")
-        metrics_resp = httpx.get(f"{API_BASE_URL}/api/metrics", timeout=10)
+        metrics_resp = httpx.get(
+            f"{API_BASE_URL}/api/metrics",
+            headers=ADMIN_API_HEADERS,
+            timeout=10,
+        )
         assert metrics_resp.status_code == 200
         metrics = metrics_resp.json()
         print(f"  total_today: {metrics['total_today']}")
@@ -530,7 +544,11 @@ class TestAdminAPIConsistency:
 
         # --- GET /api/agents ---
         print("[2/5] Checking GET /api/agents...")
-        agents_resp = httpx.get(f"{API_BASE_URL}/api/agents", timeout=10)
+        agents_resp = httpx.get(
+            f"{API_BASE_URL}/api/agents",
+            headers=ADMIN_API_HEADERS,
+            timeout=10,
+        )
         assert agents_resp.status_code == 200
         agents = agents_resp.json()["agents"]
         assert "waitlist_negotiator" in agents, (
@@ -540,7 +558,11 @@ class TestAdminAPIConsistency:
 
         # --- GET /api/chats ---
         print("[3/5] Checking GET /api/chats...")
-        chats_resp = httpx.get(f"{API_BASE_URL}/api/chats?limit=100", timeout=10)
+        chats_resp = httpx.get(
+            f"{API_BASE_URL}/api/chats?limit=100",
+            headers=ADMIN_API_HEADERS,
+            timeout=10,
+        )
         assert chats_resp.status_code == 200
         chats_data = chats_resp.json()
         chats = chats_data["chats"]
@@ -553,7 +575,11 @@ class TestAdminAPIConsistency:
 
         # --- GET /api/chats/{phone} ---
         print(f"[4/5] Checking GET /api/chats/{phone}...")
-        msgs_resp = httpx.get(f"{API_BASE_URL}/api/chats/{phone}", timeout=10)
+        msgs_resp = httpx.get(
+            f"{API_BASE_URL}/api/chats/{phone}",
+            headers=ADMIN_API_HEADERS,
+            timeout=10,
+        )
         assert msgs_resp.status_code == 200
         msgs = msgs_resp.json()["messages"]
         assert len(msgs) >= 1, "No message returned"
@@ -566,7 +592,11 @@ class TestAdminAPIConsistency:
 
         # --- GET /api/metrics ---
         print("[5/5] Checking GET /api/metrics...")
-        metrics_resp = httpx.get(f"{API_BASE_URL}/api/metrics", timeout=10)
+        metrics_resp = httpx.get(
+            f"{API_BASE_URL}/api/metrics",
+            headers=ADMIN_API_HEADERS,
+            timeout=10,
+        )
         assert metrics_resp.status_code == 200
         metrics = metrics_resp.json()
         assert metrics["total_today"] >= 1, "total_today should be >= 1"

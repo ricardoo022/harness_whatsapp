@@ -4,7 +4,7 @@ This project teaches agents from a **systems** perspective.
 The agent is just one part of the solution. The real value is in the full flow:
 reliable ingestion, asynchronous processing, persistence, failure recovery, and operational inspection.
 
-## Current State (Phase 3 complete)
+## Current State (Phase 4)
 
 Implemented:
 - FastAPI API with an asynchronous Twilio webhook (`POST /webhook/twilio`)
@@ -21,11 +21,14 @@ Implemented:
 - response sending via the Twilio Messages API from the worker
 - full cryptographic validation of the Twilio signature (`X-Twilio-Signature`, HMAC-SHA1)
 - typing indicator sent via Twilio before agent processing
+- Next.js frontend/admin panel
+- admin authentication with Better Auth on the `auth` schema
+- `/api/*` routes protected with `INTERNAL_SERVICE_TOKEN`
+- documented Railway deploy
+- documented stress testing
 
-Out of scope for Phase 3:
-- frontend/admin panel in this repository
-- documented production deploy
-- load/stress testing
+Known limitations:
+- `NumMedia > 1` on the same webhook is still out of scope
 
 ## Component Overview
 
@@ -33,6 +36,11 @@ Out of scope for Phase 3:
 
 ```text
 [Twilio/WhatsApp]
+      |
+      v
+[Next.js Frontend]
+  - Better Auth
+  - server-side fetch to /api/*
       |
       v
 [FastAPI API]
@@ -52,7 +60,12 @@ Out of scope for Phase 3:
   - claim with lease
   - processes media
   - invokes the agent
+  - sends the response via Twilio
   - marks done/failed
+
+[PostgreSQL auth]
+  - auth schema
+  - user/session/account
 ```
 
 ## Boundaries and Contracts
@@ -64,6 +77,7 @@ Responsibilities:
 - respond quickly with empty TwiML
 - never run the agent inline
 - enqueue the normalized payload
+- protect `/api/*` with a shared internal token from the frontend
 
 Relevant contracts:
 - `agent` via query string
@@ -82,6 +96,14 @@ Responsibilities:
 Agent execution contract:
 - `thread_id`: conversation memory (checkpointer)
 - `user_id`: cross-thread memory (semantic store), derived from the Twilio webhook's phone number
+
+### Frontend (`frontend/`)
+
+Responsibilities:
+- authenticate admins with Better Auth
+- consume the admin routes only server-side
+- use `INTERNAL_API_URL` + `INTERNAL_SERVICE_TOKEN` to talk to the API
+- keep auth tables separate, in the `auth` schema
 
 ### Shared (`src/whatsapp_langchain/shared/`)
 
@@ -180,6 +202,7 @@ Structured logs with `structlog` across all components.
 - `GET /api/chats`
 - `GET /api/chats/{phone_number}`
 - `GET /api/metrics`
+- `GET /api/queue`
 
 ## Architectural Decisions (didactic)
 
@@ -192,7 +215,7 @@ Structured logs with `structlog` across all components.
 
 ## Next architectural steps
 
-- integrate outbound sending via Twilio in the worker
-- real Twilio signature validation with the official SDK
+- close out real end-to-end validation with a final Twilio number
 - hardening for multi-instance (distributed rate limit)
-- frontend/admin layer external to this package
+- review admin/CORS protections for production
+- explicit support for out-of-scope scenarios like `NumMedia > 1`

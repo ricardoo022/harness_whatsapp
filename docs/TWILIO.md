@@ -76,6 +76,9 @@ All Twilio variables in `.env`:
 TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
 # --- Outbound (Worker → Twilio Messages API) ---
+# mock in local dev / real for actual sending
+TWILIO_OUTBOUND_MODE=mock
+
 # API Key: Console → Account → API keys & tokens → Create API Key
 TWILIO_API_KEY_SID=SKxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 TWILIO_API_KEY_SECRET=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
@@ -94,6 +97,10 @@ VALIDATE_TWILIO_SIGNATURE=false
 # (e.g. https://abc.trycloudflare.com, do NOT include /webhook/twilio)
 TWILIO_WEBHOOK_URL=
 ```
+
+In local development, `TWILIO_OUTBOUND_MODE=mock` lets you validate the
+queue, worker, admin panel, and E2E flow without consuming sandbox quota.
+For real WhatsApp tests, switch to `TWILIO_OUTBOUND_MODE=real`.
 
 **Where to find them:**
 - `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN`: [Twilio Console](https://console.twilio.com/) → Account Info
@@ -225,23 +232,73 @@ curl -X POST "https://random-name.trycloudflare.com/webhook/twilio?agent=waitlis
 # Should return 403 (Missing Twilio signature)
 ```
 
+### How signature validation works
+
+`TWILIO_AUTH_TOKEN` **is not something you generate** --- it's created by Twilio
+and shown on the [Console → Account Info](https://console.twilio.com/) page.
+It's a secret only you and Twilio know.
+
+On every webhook POST, Twilio computes an HMAC-SHA1 using:
+
+1. The `Auth Token` (shared secret)
+2. The full webhook URL (including query params like `?agent=waitlist_negotiator`)
+3. The POST parameters sorted alphabetically (`Body`, `From`, `MessageSid`, etc.)
+
+The result goes in the request's `X-Twilio-Signature` header.
+
+```
+Twilio                                      Your API
+  │                                            │
+  │  POST /webhook/twilio?agent=waitlist_negotiator │
+  │  X-Twilio-Signature: "abc123..."           │
+  │  Body=Hi&From=whatsapp:+5511...            │
+  │────────────────────────────────────────────>│
+  │                                            │
+  │                         1. Extracts X-Twilio-Signature from the header
+  │                         2. Rebuilds the public URL via TWILIO_WEBHOOK_URL
+  │                            (needed because behind a proxy the internal
+  │                             URL is http://0.0.0.0:8000, not the public one)
+  │                         3. Recomputes the HMAC-SHA1 with:
+  │                            - TWILIO_AUTH_TOKEN (same secret)
+  │                            - rebuilt URL
+  │                            - POST parameters
+  │                         4. Compares the two hashes:
+  │                            match → 200 (accepted)
+  │                            no match → 403 (rejected)
+```
+
+**Why is this secure?** Without the `Auth Token`, nobody can forge the signature.
+If someone POSTs directly to your webhook (e.g. a malicious bot), the HMAC
+won't match and the API returns 403. The token itself never travels over the
+network --- only the hash derived from it.
+
+**Why is `TWILIO_WEBHOOK_URL` required in production?** Behind a proxy (Railway,
+cloudflared), the internal `request.url` shows `http://0.0.0.0:8000/...`, but
+Twilio signed using the public URL `https://api-*.up.railway.app/...`. If the
+URL doesn't match on reconstruction, the HMAC diverges and validation fails
+with 403 --- even for a legitimate Twilio request.
+
 ## 7. Variables per service
 
 | Variable | API | Worker | Required |
 |---|---|---|---|
 | `DATABASE_URL` | yes | yes | yes |
 | `OPENROUTER_API_KEY` | no | yes | yes (for the agent) |
-| `TWILIO_ACCOUNT_SID` | no | yes | **yes** |
-| `TWILIO_API_KEY_SID` | no | yes | **yes** |
-| `TWILIO_API_KEY_SECRET` | no | yes | **yes** |
-| `TWILIO_FROM_NUMBER` | no | yes | **yes** |
+| `TWILIO_OUTBOUND_MODE` | no | yes | no (default: mock outside production) |
+| `TWILIO_ACCOUNT_SID` | no | yes | **yes, if `TWILIO_OUTBOUND_MODE=real`** |
+| `TWILIO_API_KEY_SID` | no | yes | **yes, if `TWILIO_OUTBOUND_MODE=real`** |
+| `TWILIO_API_KEY_SECRET` | no | yes | **yes, if `TWILIO_OUTBOUND_MODE=real`** |
+| `TWILIO_FROM_NUMBER` | no | yes | **yes, if `TWILIO_OUTBOUND_MODE=real`** |
 | `TWILIO_AUTH_TOKEN` | yes* | no | if validation is enabled |
 | `TWILIO_WEBHOOK_URL` | yes* | no | if validation is enabled |
 | `VALIDATE_TWILIO_SIGNATURE` | yes | no | no (default: false) |
 
 \* Used by the webhook's signature-validation dependency.
 
-> **Phase 3:** Twilio is required in the Worker. The Worker fails fast at startup if `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET`, or `TWILIO_FROM_NUMBER` are empty. No `mark_done` happens without a confirmed Twilio send.
+> In `TWILIO_OUTBOUND_MODE=real`, the Worker fails fast if `TWILIO_ACCOUNT_SID`,
+> `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET`, or `TWILIO_FROM_NUMBER` are
+> empty. In `mock`, the asynchronous flow keeps working, but outbound sending
+> is only simulated.
 
 ## 8. Debounce and media
 

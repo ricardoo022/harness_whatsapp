@@ -1,0 +1,6 @@
+# Ignores unnecessary files from the Docker build context
+node_modules
+.next
+.env
+.env.local
+.git

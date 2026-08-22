@@ -47,34 +47,43 @@ async def main() -> None:
     if store:
         await store.setup()
 
-    # Twilio outbound is required — fail fast if credentials are missing.
     # Uses an API Key (api_key_sid + api_key_secret) for sending, kept
     # separate from auth_token (used only for inbound signature validation).
-    missing = []
-    if not settings.twilio_account_sid:
-        missing.append("TWILIO_ACCOUNT_SID")
-    if not settings.twilio_api_key_sid:
-        missing.append("TWILIO_API_KEY_SID")
-    if not settings.twilio_api_key_secret:
-        missing.append("TWILIO_API_KEY_SECRET")
-    if not settings.twilio_from_number:
-        missing.append("TWILIO_FROM_NUMBER")
+    outbound_mode = settings.resolved_twilio_outbound_mode
+    if outbound_mode == "real":
+        missing = []
+        if not settings.twilio_account_sid:
+            missing.append("TWILIO_ACCOUNT_SID")
+        if not settings.twilio_api_key_sid:
+            missing.append("TWILIO_API_KEY_SID")
+        if not settings.twilio_api_key_secret:
+            missing.append("TWILIO_API_KEY_SECRET")
+        if not settings.twilio_from_number:
+            missing.append("TWILIO_FROM_NUMBER")
 
-    if missing:
-        logger.error(
-            "twilio_credentials_missing",
-            missing=missing,
-        )
-        msg = f"Twilio is required. Missing variables: {', '.join(missing)}"
-        raise SystemExit(msg)
+        if missing:
+            logger.error(
+                "twilio_credentials_missing",
+                missing=missing,
+                outbound_mode=outbound_mode,
+            )
+            msg = (
+                f"Twilio outbound in real mode requires variables: {', '.join(missing)}"
+            )
+            raise SystemExit(msg)
 
     twilio = TwilioClient(
         account_sid=settings.twilio_account_sid,
         api_key_sid=settings.twilio_api_key_sid,
         api_key_secret=settings.twilio_api_key_secret,
         from_number=settings.twilio_from_number,
+        delivery_mode=outbound_mode,
     )
-    logger.info("twilio_client_ready", from_number=settings.twilio_from_number)
+    logger.info(
+        "twilio_client_ready",
+        outbound_mode=outbound_mode,
+        from_number=settings.twilio_from_number or None,
+    )
 
     logger.info(
         "worker_ready",

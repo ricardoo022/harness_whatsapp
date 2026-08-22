@@ -11,14 +11,19 @@ Usage:
 """
 
 import structlog
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
 from whatsapp_langchain.agents.loader import list_agents
+from whatsapp_langchain.server.dependencies import verify_service_token
 from whatsapp_langchain.shared.db import get_pool
 
 logger = structlog.get_logger()
 
-router = APIRouter(prefix="/api", tags=["admin"])
+router = APIRouter(
+    prefix="/api",
+    tags=["admin"],
+    dependencies=[Depends(verify_service_token)],
+)
 
 
 @router.get("/agents")
@@ -176,7 +181,9 @@ async def get_metrics() -> dict:
             """
         )
         row = await cursor.fetchone()
-        avg_processing_time = round(row[0], 2) if row and row[0] else None
+        avg_processing_time = (
+            float(round(row[0], 2)) if row and row[0] is not None else None
+        )
 
         # Messages currently in the queue
         cursor = await conn.execute(
@@ -191,3 +198,67 @@ async def get_metrics() -> dict:
         "avg_processing_time_seconds": avg_processing_time,
         "queue_size": queue_size,
     }
+
+
+@router.get("/queue")
+async def get_queue() -> dict:
+    """Message queue overview: per-status counters and recent messages.
+
+    Used by the admin panel to monitor queue state in real time.
+    Returns today's counters grouped by status and the 50 most recent messages.
+
+    Returns:
+        Per-status counters (queued, processing, done, failed) and a list
+        of the 50 most recent messages with summarized data.
+    """
+    pool = await get_pool()
+
+    async with pool.connection() as conn:
+        # Per-status counters (today only)
+        cursor = await conn.execute(
+            """
+            SELECT status, COUNT(*) as count
+            FROM message_queue
+            WHERE created_at >= CURRENT_DATE
+            GROUP BY status
+            """
+        )
+        status_rows = await cursor.fetchall()
+
+        # Initialize all statuses at zero so they're always present in the response
+        counters = {"queued": 0, "processing": 0, "done": 0, "failed": 0}
+        for row in status_rows:
+            counters[row[0]] = row[1]
+
+        # Recent messages (last 50, any date)
+        cursor = await conn.execute(
+            """
+            SELECT id, phone_number, agent_id,
+                   LEFT(incoming_message, 100) as incoming_message,
+                   status, created_at, attempts, error
+            FROM message_queue
+            ORDER BY created_at DESC
+            LIMIT 50
+            """
+        )
+        message_rows = await cursor.fetchall()
+
+    messages = [
+        {
+            "id": row[0],
+            "phone_number": row[1],
+            "agent_id": row[2],
+            "incoming_message": row[3],
+            "status": row[4],
+            "created_at": row[5].isoformat() if row[5] else None,
+            "attempts": row[6],
+            "error": row[7],
+        }
+        for row in message_rows
+    ]
+
+    logger.debug(
+        "queue_status_fetched", counters=counters, messages_count=len(messages)
+    )
+
+    return {"counters": counters, "messages": messages}

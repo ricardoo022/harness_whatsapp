@@ -11,6 +11,7 @@ Usage:
         ...
 """
 
+import hmac
 import time
 from collections import defaultdict
 
@@ -94,6 +95,40 @@ async def validate_twilio_signature(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Invalid Twilio signature")
 
     logger.debug("twilio_signature_valid")
+
+
+async def verify_service_token(request: Request) -> None:
+    """Verifies the internal service token in the Authorization header.
+
+    Admin routes (/api/*) are protected by a token shared between the
+    frontend (Next.js) and the API. This is not user authentication —
+    it only ensures that authorized services can reach admin endpoints.
+
+    Expected header: Authorization: Bearer <token>
+
+    Raises:
+        HTTPException 401: If the token is missing or invalid.
+    """
+    auth_header = request.headers.get("Authorization")
+
+    if not auth_header or not auth_header.startswith("Bearer "):
+        logger.warning("service_token_missing", path=str(request.url.path))
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or malformed Authorization header",
+        )
+
+    token = auth_header.removeprefix("Bearer ").strip()
+
+    # Timing-safe comparison to avoid timing attacks on token verification.
+    if not hmac.compare_digest(token, settings.internal_service_token):
+        logger.warning("service_token_invalid", path=str(request.url.path))
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid service token",
+        )
+
+    logger.debug("service_token_valid", path=str(request.url.path))
 
 
 async def check_rate_limit(phone_number: str) -> None:

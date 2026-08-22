@@ -9,12 +9,14 @@ Usage:
     print(settings.database_url)
     print(settings.rate_limit_per_hour)
 
-All settings have sensible defaults for local development.
-In production, configure via environment variables or .env.
+Most settings have sensible defaults for local development.
+Shared admin/panel secrets must be filled in explicitly.
 """
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+MIN_PRODUCTION_SECRET_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -35,6 +37,11 @@ class Settings(BaseSettings):
         "postgresql://postgres:postgres@localhost:5432/whatsapp_langchain"
     )
 
+    # --- Environment ---
+    # "development" (default) or "production" — controls behaviors like
+    # exposing the synchronous webhook (disabled in production).
+    environment: str = "development"
+
     # --- Server ---
     port: int = 8000
     log_level: str = "info"
@@ -47,6 +54,8 @@ class Settings(BaseSettings):
     twilio_webhook_url: str = ""
 
     # Outbound (worker sends messages via API Key)
+    # Effective fallback is "mock" in local dev, "real" in production.
+    twilio_outbound_mode: str = ""
     twilio_account_sid: str = ""
     twilio_api_key_sid: str = ""
     twilio_api_key_secret: str = ""
@@ -86,6 +95,11 @@ class Settings(BaseSettings):
     summarize_keep_messages: int = 10
     summarize_model: str = "x-ai/grok-4.1-fast"
 
+    # --- Internal Service Token ---
+    # Token shared between the frontend and API to protect admin routes.
+    # Fill this in for development too; use a strong token in production.
+    internal_service_token: str = ""
+
     # --- Semantic Memory (LangGraph Store) ---
     memory_enabled: bool = True
     # Model name on OpenRouter (without the "openai:" prefix)
@@ -99,6 +113,34 @@ class Settings(BaseSettings):
     calcom_base_url: str = "https://api.cal.com/v2"
     calcom_event_type_id: str = ""
     calcom_timezone: str = "Europe/Lisbon"
+
+    @property
+    def resolved_twilio_outbound_mode(self) -> str:
+        """Resolves the Twilio outbound mode with a safe per-environment fallback."""
+        mode = self.twilio_outbound_mode.strip().lower()
+        if mode:
+            return mode
+
+        return "real" if self.environment == "production" else "mock"
+
+    @property
+    def is_production(self) -> bool:
+        """Whether the application is running in production mode."""
+        return self.environment.strip().lower() == "production"
+
+    def validate_runtime_settings(self) -> None:
+        """Validates minimum configuration and per-environment hardening."""
+        token = self.internal_service_token.strip()
+        if not token:
+            raise ValueError(
+                "INTERNAL_SERVICE_TOKEN must be set before starting the API."
+            )
+
+        if self.is_production and len(token) < MIN_PRODUCTION_SECRET_LENGTH:
+            raise ValueError(
+                "Production requires a strong INTERNAL_SERVICE_TOKEN value. "
+                "Update the env vars before deploying."
+            )
 
 
 # Singleton — import from anywhere in the project
